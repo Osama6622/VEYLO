@@ -2,12 +2,14 @@ import http from 'http';
 import { Server } from 'socket.io';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
-import { connectDatabase } from './config/database.js';
-import { initRedis } from './config/redis.js';
-import { initMediaQueue } from './jobs/media.queue.js';
+import { connectDatabase, disconnectDatabase } from './config/database.js';
+import { initRedis, closeRedis } from './config/redis.js';
+import { initMediaQueue, closeMediaQueue } from './jobs/media.queue.js';
 import { initSockets } from './sockets/index.js';
 import { createApp } from './app.js';
 import { seedIfEmpty } from './seed/seed.js';
+
+let isShuttingDown = false;
 
 async function bootstrap() {
   await connectDatabase();
@@ -34,6 +36,21 @@ async function bootstrap() {
   httpServer.listen(env.port, () => {
     logger.info({ port: env.port, api: env.apiPrefix }, 'VEYLO API server listening');
   });
+
+  const shutdown = async (signal) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    logger.info({ signal }, 'Gracefully shutting down VEYLO API server...');
+    io.close();
+    await new Promise((resolve) => httpServer.close(resolve));
+    await closeMediaQueue();
+    await closeRedis();
+    await disconnectDatabase();
+    process.exit(0);
+  };
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
 bootstrap().catch((err) => {

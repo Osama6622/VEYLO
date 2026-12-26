@@ -1,5 +1,7 @@
 import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
+import { env } from '../config/env.js';
 import {
   User,
   UserSettings,
@@ -86,9 +88,17 @@ const SAMPLE_POSTS = [
 ];
 
 export async function seedDatabase({ force = false } = {}) {
+  if (force && env.isProd) {
+    throw new Error('Refusing force-seed in production');
+  }
+
   const existingCount = await User.countDocuments();
   if (existingCount > 0 && !force) {
     return { skipped: true, existingUsers: existingCount };
+  }
+  if (existingCount > 0 && force) {
+    logger.info({ existingCount }, 'Force-seeding: dropping existing database before re-seed');
+    await mongoose.connection.db.dropDatabase();
   }
 
   logger.info('Seeding VEYLO local development dataset...');

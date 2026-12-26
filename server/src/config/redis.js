@@ -36,6 +36,29 @@ export async function initRedis() {
   }
 }
 
+/**
+ * BullMQ v5 requires dedicated Redis connections with maxRetriesPerRequest: null.
+ */
+export function createBullMQConnection() {
+  if (!redisReady) return null;
+  return new Redis(env.redisUrl, {
+    maxRetriesPerRequest: null,
+    enableReadyCheck: false,
+  });
+}
+
+export async function closeRedis() {
+  if (redisClient) {
+    try {
+      await redisClient.quit();
+    } catch {
+      redisClient.disconnect();
+    }
+    redisClient = null;
+  }
+  redisReady = false;
+}
+
 export const cache = {
   async get(key) {
     if (redisReady && redisClient) {

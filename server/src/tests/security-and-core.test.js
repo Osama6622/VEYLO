@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
 import { createApp } from '../app.js';
 import { signWebhookPayload } from '../services/sumsub.service.js';
@@ -310,5 +315,49 @@ describe('VEYLO Core Security, Identity & Privacy Test Suite', () => {
       .get('/api/v1/notifications?category=message')
       .set('Authorization', `Bearer ${recipient.token}`);
     expect(notifAfterMsg.body.data.items[0].link).toBe(`/messages?conversation=${convoId}`);
+  });
+
+  it('10. Persists data across database stop/restart in disk-persisted WiredTiger mode', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'veylo-persist-'));
+    let mongod1 = null;
+    let mongod2 = null;
+    let conn1 = null;
+    let conn2 = null;
+    try {
+      mongod1 = await MongoMemoryServer.create({
+        instance: {
+          dbPath: tmpDir,
+          storageEngine: 'wiredTiger',
+          dbName: 'veylo_persist_test',
+        },
+      });
+      conn1 = await mongoose.createConnection(mongod1.getUri('veylo_persist_test'), {
+        dbName: 'veylo_persist_test',
+      }).asPromise();
+      await conn1.db.collection('persistence_check').insertOne({ key: 'survives_restart', ok: true });
+      await conn1.close();
+      conn1 = null;
+      await mongod1.stop({ doCleanup: false });
+      mongod1 = null;
+
+      mongod2 = await MongoMemoryServer.create({
+        instance: {
+          dbPath: tmpDir,
+          storageEngine: 'wiredTiger',
+          dbName: 'veylo_persist_test',
+        },
+      });
+      conn2 = await mongoose.createConnection(mongod2.getUri('veylo_persist_test'), {
+        dbName: 'veylo_persist_test',
+      }).asPromise();
+      const found = await conn2.db.collection('persistence_check').findOne({ key: 'survives_restart' });
+      expect(found?.ok).toBe(true);
+    } finally {
+      if (conn1) await conn1.close().catch(() => {});
+      if (conn2) await conn2.close().catch(() => {});
+      if (mongod1) await mongod1.stop({ doCleanup: true }).catch(() => {});
+      if (mongod2) await mongod2.stop({ doCleanup: true }).catch(() => {});
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

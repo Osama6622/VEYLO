@@ -103,6 +103,9 @@ const postSchema = new mongoose.Schema(
 
 postSchema.index({ createdAt: -1 });
 postSchema.index({ author: 1, createdAt: -1 });
-postSchema.index({ content: 'text', articleTitle: 'text' });
+postSchema.index(
+  { content: 'text', articleTitle: 'text' },
+  { default_language: 'none', language_override: 'textSearchLanguage' }
+);
 
 export const Post = mongoose.model('Post', postSchema);
