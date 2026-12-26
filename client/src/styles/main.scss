@@ -158,3 +158,55 @@ h1, h2, h3, h4, h5, .veylo-display {
   --bs-table-color: var(--veylo-text);
   --bs-table-border-color: var(--veylo-border);
 }
+
+/* RTL adjustments for Bootstrap 5 LTR directional utilities */
+html[dir='rtl'] {
+  .me-1 {
+    margin-right: 0 !important;
+    margin-left: 0.25rem !important;
+  }
+  .me-2 {
+    margin-right: 0 !important;
+    margin-left: 0.5rem !important;
+  }
+  .ms-1 {
+    margin-left: 0 !important;
+    margin-right: 0.25rem !important;
+  }
+  .ms-2 {
+    margin-left: 0 !important;
+    margin-right: 0.5rem !important;
+  }
+  .ps-3 {
+    padding-left: 0 !important;
+    padding-right: 1rem !important;
+  }
+  .text-start {
+    text-align: right !important;
+  }
+  .text-end {
+    text-align: left !important;
+  }
+  .border-end {
+    border-right: 0 !important;
+    border-left: var(--bs-border-width, 1px) var(--bs-border-style, solid) var(--veylo-border) !important;
+  }
+  .form-check {
+    padding-left: 0;
+    padding-right: 1.5em;
+  }
+  .form-check .form-check-input {
+    float: right;
+    margin-left: 0;
+    margin-right: -1.5em;
+  }
+  .form-switch {
+    padding-left: 0;
+    padding-right: 2.5em;
+  }
+  .form-switch .form-check-input {
+    float: right;
+    margin-left: 0;
+    margin-right: -2.5em;
+  }
+}

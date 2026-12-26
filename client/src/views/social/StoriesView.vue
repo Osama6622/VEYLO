@@ -2,29 +2,29 @@
   <AppShell>
     <div class="d-flex justify-content-between align-items-center mb-4">
       <div>
-        <h3 class="fw-bold mb-1">VEYLO Stories</h3>
-        <p class="small veylo-text-muted mb-0">24-hour visual moments, Close Friends privacy & permanent Highlights.</p>
+        <h3 class="fw-bold mb-1">{{ t('stories.storiesTitle') }}</h3>
+        <p class="small veylo-text-muted mb-0">{{ t('stories.storiesSubtitle') }}</p>
       </div>
     </div>
 
     <div class="veylo-card p-3 mb-4">
-      <h6 class="fw-bold mb-2">Create a Story</h6>
+      <h6 class="fw-bold mb-2">{{ t('stories.createStoryTitle') }}</h6>
       <div class="row g-2">
         <div class="col-md-5">
-          <input v-model="caption" class="form-control form-control-sm" placeholder="Story caption or text..." />
+          <input v-model="caption" class="form-control form-control-sm" :placeholder="t('stories.storyCaptionPlaceholder')" />
         </div>
         <div class="col-md-3">
-          <input v-model="mediaUrl" class="form-control form-control-sm" placeholder="Image URL (optional)" />
+          <input v-model="mediaUrl" class="form-control form-control-sm" :placeholder="t('stories.imageUrlOptional')" />
         </div>
         <div class="col-md-2">
           <select v-model="privacy" class="form-select form-select-sm">
-            <option value="public">Public</option>
-            <option value="followers">Followers</option>
-            <option value="close_friends">Close Friends</option>
+            <option value="public">{{ t('common.public') }}</option>
+            <option value="followers">{{ t('common.followers') }}</option>
+            <option value="close_friends">{{ t('common.closeFriends') }}</option>
           </select>
         </div>
         <div class="col-md-2">
-          <button class="btn btn-sm veylo-btn-primary w-100" @click="createStory">Share Story</button>
+          <button class="btn btn-sm veylo-btn-primary w-100" @click="createStory">{{ t('stories.shareStory') }}</button>
         </div>
       </div>
     </div>
@@ -54,8 +54,10 @@ import { ref, onMounted } from 'vue';
 import { useStore } from 'vuex';
 import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
+import { useI18n } from '@/composables/useI18n';
 
 const store = useStore();
+const { t } = useI18n();
 const stories = ref([]);
 const caption = ref('');
 const mediaUrl = ref('');
@@ -77,7 +79,7 @@ async function createStory() {
   stories.value.unshift(data.data);
   caption.value = '';
   mediaUrl.value = '';
-  store.dispatch('ui/notify', { message: 'Story published (24h TTL)', variant: 'success' });
+  store.dispatch('ui/notify', { message: t('stories.storyPublishedToast'), variant: 'success' });
 }
 
 onMounted(load);

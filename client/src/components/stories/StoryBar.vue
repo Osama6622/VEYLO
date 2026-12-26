@@ -8,7 +8,7 @@
         >
           <i class="bi bi-plus-lg fs-4"></i>
         </div>
-        <div class="small text-truncate" style="color: var(--veylo-text)">Add Story</div>
+        <div class="small text-truncate" style="color: var(--veylo-text)">{{ t('stories.addStory') }}</div>
       </router-link>
 
       <button
@@ -61,7 +61,9 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import api from '@/services/api';
+import { useI18n } from '@/composables/useI18n';
 
+const { t } = useI18n();
 const stories = ref([]);
 const activeStory = ref(null);
 

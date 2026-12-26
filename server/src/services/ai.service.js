@@ -69,21 +69,38 @@ export async function translateText({ text, targetLang = 'en', sourceLang = null
   };
 }
 
-export function explainRecommendation(post, user) {
+export function explainRecommendation(post, user, lang = 'en') {
+  const isAr = lang === 'ar';
   const reasons = [];
   if (post.author?.isVerifiedHuman) {
-    reasons.push('Published by a VEYLO Human ID verified person');
+    reasons.push(
+      isAr
+        ? 'نُشر بواسطة شخص موثّق عبر هوية فيلو الإنسانية'
+        : 'Published by a VEYLO Human ID verified person'
+    );
   }
   const userInterests = new Set((user?.interests || []).map((i) => i.toLowerCase()));
   const matchedTags = (post.hashtags || []).filter((t) => userInterests.has(t.toLowerCase()));
   if (matchedTags.length > 0) {
-    reasons.push(`Matches your interests: #${matchedTags.join(', #')}`);
+    reasons.push(
+      isAr
+        ? `يطابق اهتماماتك: #${matchedTags.join('، #')}`
+        : `Matches your interests: #${matchedTags.join(', #')}`
+    );
   }
   if ((post.stats?.likesCount || 0) > 5) {
-    reasons.push('Receiving active community discussion');
+    reasons.push(
+      isAr
+        ? 'يشهد نقاشاً مجتمعياً نشطاً'
+        : 'Receiving active community discussion'
+    );
   }
   if (reasons.length === 0) {
-    reasons.push('Recent public post matching your My Feed, My Rules preferences');
+    reasons.push(
+      isAr
+        ? 'منشور عام حديث يطابق تفضيلات «محتواي، بقواعدي»'
+        : 'Recent public post matching your My Feed, My Rules preferences'
+    );
   }
   return reasons;
 }

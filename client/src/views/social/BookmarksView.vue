@@ -2,12 +2,12 @@
   <AppShell>
     <div class="d-flex justify-content-between align-items-center mb-4">
       <div>
-        <h3 class="fw-bold mb-1">Bookmarks & Collections</h3>
-        <p class="small veylo-text-muted mb-0">Organize saved posts into private or public curated collections.</p>
+        <h3 class="fw-bold mb-1">{{ t('bookmarks.bookmarksTitle') }}</h3>
+        <p class="small veylo-text-muted mb-0">{{ t('bookmarks.bookmarksSubtitle') }}</p>
       </div>
       <div class="d-flex gap-2">
-        <input v-model="newColName" class="form-control form-control-sm" placeholder="New collection name..." />
-        <button class="btn btn-sm veylo-btn-primary text-nowrap" @click="createCollection">+ Collection</button>
+        <input v-model="newColName" class="form-control form-control-sm" :placeholder="t('bookmarks.newCollectionPlaceholder')" />
+        <button class="btn btn-sm veylo-btn-primary text-nowrap" @click="createCollection">{{ t('bookmarks.addCollection') }}</button>
       </div>
     </div>
 
@@ -19,7 +19,7 @@
 
     <PostCard v-for="b in bookmarks" :key="b._id" :post="b.post" />
     <div v-if="!bookmarks.length" class="veylo-card p-5 text-center veylo-text-muted">
-      No bookmarked posts yet. Tap the bookmark icon on any post to save it here.
+      {{ t('bookmarks.emptyBookmarks') }}
     </div>
   </AppShell>
 </template>
@@ -29,7 +29,9 @@ import { ref, onMounted } from 'vue';
 import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
 import PostCard from '@/components/posts/PostCard.vue';
+import { useI18n } from '@/composables/useI18n';
 
+const { t } = useI18n();
 const bookmarks = ref([]);
 const collections = ref([]);
 const newColName = ref('');

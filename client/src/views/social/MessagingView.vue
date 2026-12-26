@@ -5,8 +5,8 @@
         <!-- Conversations List -->
         <div class="col-md-4 border-end" style="border-color: var(--veylo-border) !important">
           <div class="p-3 border-bottom d-flex justify-content-between align-items-center" style="border-color: var(--veylo-border) !important">
-            <h6 class="fw-bold mb-0">Messages</h6>
-            <span class="badge bg-primary-subtle text-primary rounded-pill"><i class="bi bi-shield-lock"></i> E2EE Ready</span>
+            <h6 class="fw-bold mb-0">{{ t('messaging.messagesTitle') }}</h6>
+            <span class="badge bg-primary-subtle text-primary rounded-pill"><i class="bi bi-shield-lock"></i> {{ t('messaging.e2eeReady') }}</span>
           </div>
           <div class="list-group list-group-flush">
             <button
@@ -19,7 +19,7 @@
             >
               <div class="fw-semibold">{{ convoTitle(c) }}</div>
               <div class="small veylo-text-muted text-truncate">
-                {{ c.lastMessage?.content || (c.lastMessage?.isEncrypted ? '🔒 Encrypted message' : 'Start chatting...') }}
+                {{ c.lastMessage?.content || (c.lastMessage?.isEncrypted ? t('messaging.encryptedMsg') : t('messaging.startChatting')) }}
               </div>
             </button>
           </div>
@@ -32,14 +32,14 @@
               <div>
                 <div class="fw-bold">{{ convoTitle(activeConvo) }}</div>
                 <div class="small veylo-text-muted">
-                  {{ activeConvo.isEncrypted ? 'End-to-end encryption enabled' : 'Standard cloud-searchable chat' }}
+                  {{ activeConvo.isEncrypted ? t('messaging.e2eeEnabled') : t('messaging.standardChat') }}
                 </div>
               </div>
               <div class="d-flex gap-2">
-                <button class="btn btn-sm veylo-btn-ghost" @click="startCall('voice')" title="Voice Call (WebRTC)">
+                <button class="btn btn-sm veylo-btn-ghost" @click="startCall('voice')" :title="t('messaging.voiceCall')">
                   <i class="bi bi-telephone-fill"></i>
                 </button>
-                <button class="btn btn-sm veylo-btn-ghost" @click="startCall('video')" title="Video Call (WebRTC)">
+                <button class="btn btn-sm veylo-btn-ghost" @click="startCall('video')" :title="t('messaging.videoCall')">
                   <i class="bi bi-camera-video-fill"></i>
                 </button>
               </div>
@@ -55,17 +55,17 @@
                 :style="{ background: isMine(m) ? 'var(--veylo-primary)' : 'var(--veylo-surface-2)' }"
               >
                 <div class="small fw-semibold mb-1" v-if="!isMine(m)">{{ m.sender?.fullName }}</div>
-                <div>{{ m.content || '🔒 [Encrypted payload]' }}</div>
+                <div>{{ m.content || t('messaging.encryptedPayload') }}</div>
               </div>
             </div>
 
             <form @submit.prevent="send" class="p-3 border-top d-flex gap-2" style="border-color: var(--veylo-border) !important">
-              <input v-model="draft" class="form-control" placeholder="Write a message..." />
-              <button class="btn veylo-btn-primary px-4" type="submit">Send</button>
+              <input v-model="draft" class="form-control" :placeholder="t('messaging.writeMessagePlaceholder')" />
+              <button class="btn veylo-btn-primary px-4" type="submit">{{ t('common.send') }}</button>
             </form>
           </template>
           <div v-else class="d-flex align-items-center justify-content-center flex-grow-1 veylo-text-muted">
-            Select a conversation or message someone from their profile.
+            {{ t('messaging.selectConvoEmpty') }}
           </div>
         </div>
       </div>
@@ -79,8 +79,10 @@ import { useStore } from 'vuex';
 import api from '@/services/api';
 import { getSocket } from '@/services/socket';
 import AppShell from '@/components/layout/AppShell.vue';
+import { useI18n } from '@/composables/useI18n';
 
 const store = useStore();
+const { t } = useI18n();
 const conversations = ref([]);
 const activeConvo = ref(null);
 const messages = ref([]);
@@ -90,7 +92,7 @@ function convoTitle(c) {
   if (c.name) return c.name;
   const me = store.state.auth.user?.id;
   const other = (c.participants || []).find((p) => String(p._id) !== String(me));
-  return other ? other.fullName : 'Conversation';
+  return other ? other.fullName : t('messaging.conversationFallback');
 }
 
 function isMine(m) {
@@ -119,7 +121,7 @@ async function send() {
 
 function startCall(type) {
   store.dispatch('ui/notify', {
-    message: `Initializing WebRTC ${type} call signaling...`,
+    message: t('messaging.callInitToast', { type: t(`messaging.callTypes.${type}`) }),
     variant: 'info',
   });
 }

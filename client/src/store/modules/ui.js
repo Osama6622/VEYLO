@@ -36,6 +36,17 @@ export default {
     setLanguage({ commit }, lang) {
       commit('SET_LANGUAGE', lang);
     },
+    async changeLanguage({ commit, rootGetters, dispatch }, lang) {
+      localStorage.setItem('veylo_lang_explicit', '1');
+      commit('SET_LANGUAGE', lang);
+      if (rootGetters['auth/isAuthenticated']) {
+        try {
+          await dispatch('auth/updateSettings', { language: lang }, { root: true });
+        } catch {
+          // Keep UI responsive even if backend sync fails temporarily
+        }
+      }
+    },
     notify({ commit }, { message, variant = 'primary' }) {
       commit('SET_TOAST', { message, variant, id: Date.now() });
       setTimeout(() => commit('SET_TOAST', null), 3600);

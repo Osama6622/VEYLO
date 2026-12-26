@@ -3,17 +3,17 @@
     <div v-if="group" class="veylo-card p-4 mb-4">
       <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
         <div>
-          <span class="badge bg-primary-subtle text-primary rounded-pill mb-2">{{ group.category }} · {{ group.privacy }}</span>
+          <span class="badge bg-primary-subtle text-primary rounded-pill mb-2">{{ group.category }} · {{ group.privacy === 'private' ? t('common.private') : t('common.public') }}</span>
           <h3 class="fw-bold mb-1">{{ group.name }}</h3>
           <p class="veylo-text-muted mb-2">{{ group.description }}</p>
-          <div class="small veylo-text-muted">{{ group.membersCount }} members</div>
+          <div class="small veylo-text-muted">{{ t('common.members', { count: group.membersCount }) }}</div>
         </div>
         <button class="btn veylo-btn-primary" @click="toggleJoin">
-          {{ membership ? 'Leave Group' : 'Join Group' }}
+          {{ membership ? t('groups.leaveGroup') : t('groups.joinGroup') }}
         </button>
       </div>
       <div v-if="group.pinnedAnnouncement" class="alert alert-info mt-3 mb-0 py-2 small">
-        <i class="bi bi-pin-angle-fill me-1"></i> <strong>Pinned:</strong> {{ group.pinnedAnnouncement }}
+        <i class="bi bi-pin-angle-fill me-1"></i> <strong>{{ t('groups.pinned') }}</strong> {{ group.pinnedAnnouncement }}
       </div>
     </div>
 
@@ -29,8 +29,10 @@ import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
 import PostComposer from '@/components/posts/PostComposer.vue';
 import PostCard from '@/components/posts/PostCard.vue';
+import { useI18n } from '@/composables/useI18n';
 
 const route = useRoute();
+const { t } = useI18n();
 const group = ref(null);
 const membership = ref(null);
 const canViewContent = ref(false);

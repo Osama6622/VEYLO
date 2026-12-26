@@ -25,12 +25,12 @@
               ⭕ {{ post.circle.name }}
             </span>
             <span v-if="post.isSponsored" class="badge bg-secondary-subtle text-secondary rounded-pill">
-              {{ post.sponsorLabel || 'Sponsored' }}
+              {{ post.sponsorLabel || t('common.sponsored') }}
             </span>
           </div>
           <div class="small veylo-text-muted">
             @{{ post.author?.username }} · {{ formatTime(post.createdAt) }}
-            <span v-if="post.isEdited">· Edited</span>
+            <span v-if="post.isEdited">· {{ t('common.edited') }}</span>
           </div>
         </div>
       </div>
@@ -42,7 +42,7 @@
         <button class="btn btn-sm veylo-btn-ghost py-0 px-2" @click="translatePost" :title="t('feed.translate')">
           <i class="bi bi-translate"></i>
         </button>
-        <button v-if="isMine" class="btn btn-sm veylo-btn-ghost py-0 px-2 text-danger" @click="deleteMine" title="Delete">
+        <button v-if="isMine" class="btn btn-sm veylo-btn-ghost py-0 px-2 text-danger" @click="deleteMine" :title="t('common.delete')">
           <i class="bi bi-trash"></i>
         </button>
       </div>
@@ -50,7 +50,7 @@
 
     <!-- Why Recommended Banner (My Feed, My Rules) -->
     <div v-if="whyReasons.length" class="alert alert-info py-2 px-3 small mb-2">
-      <div class="fw-semibold mb-1"><i class="bi bi-sliders me-1"></i> Why you're seeing this post</div>
+      <div class="fw-semibold mb-1"><i class="bi bi-sliders me-1"></i> {{ t('post.whySeeingTitle') }}</div>
       <ul class="mb-0 ps-3">
         <li v-for="(r, i) in whyReasons" :key="i">{{ r }}</li>
       </ul>
@@ -64,9 +64,9 @@
 
     <!-- Universal Language indicator (never overwrites original) -->
     <div v-if="translatedText" class="small veylo-text-muted mb-2 d-flex align-items-center gap-2">
-      <span><i class="bi bi-translate text-primary"></i> Universal Language Translation</span>
+      <span><i class="bi bi-translate text-primary"></i> {{ t('post.universalTranslation') }}</span>
       <button class="btn btn-link btn-sm p-0" @click="showTranslated = !showTranslated">
-        {{ showTranslated ? t('feed.showOriginal') : 'Show Translation' }}
+        {{ showTranslated ? t('feed.showOriginal') : t('post.showTranslation') }}
       </button>
     </div>
 
@@ -80,7 +80,7 @@
             class="img-fluid rounded-3 w-100"
             style="max-height: 420px; object-fit: cover"
             loading="lazy"
-            alt="Post attachment"
+            :alt="t('post.attachmentAlt')"
           />
           <video v-else-if="m.kind === 'video'" :src="m.url" controls class="w-100 rounded-3" style="max-height: 420px"></video>
         </div>
@@ -100,18 +100,18 @@
           @click="votePoll(opt.id)"
         >
           <span>{{ opt.text }}</span>
-          <span class="badge bg-primary-subtle text-primary">{{ opt.votesCount }} votes</span>
+          <span class="badge bg-primary-subtle text-primary">{{ t('common.votes', { count: opt.votesCount }) }}</span>
         </button>
       </div>
     </div>
 
     <!-- Context Before Sharing Notes -->
     <div v-if="post.contextNotes && post.contextNotes.length" class="veylo-context-box mb-2">
-      <div class="fw-semibold mb-1"><i class="bi bi-journal-check text-warning me-1"></i> Context Before Sharing</div>
+      <div class="fw-semibold mb-1"><i class="bi bi-journal-check text-warning me-1"></i> {{ t('post.contextTitle') }}</div>
       <div v-for="note in post.contextNotes" :key="note._id" class="mb-1">
         <div>{{ note.summary }}</div>
         <div v-if="note.sources?.length" class="small mt-1">
-          Sources:
+          {{ t('post.sources') }}
           <a v-for="(src, idx) in note.sources" :key="idx" :href="src" target="_blank" rel="noopener" class="me-2">
             [{{ idx + 1 }}]
           </a>
@@ -145,17 +145,17 @@
           class="btn btn-sm veylo-btn-ghost"
           :class="{ 'text-primary border-primary': bookmarked }"
           @click="toggleBookmark"
-          title="Bookmark"
+          :title="t('post.bookmark')"
         >
           <i :class="bookmarked ? 'bi bi-bookmark-fill' : 'bi bi-bookmark'"></i>
         </button>
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <button class="btn btn-sm veylo-btn-ghost" @click="showContextForm = !showContextForm" title="Add Community Context">
+        <button class="btn btn-sm veylo-btn-ghost" @click="showContextForm = !showContextForm" :title="t('post.addCommunityContext')">
           <i class="bi bi-journal-plus"></i>
         </button>
-        <button class="btn btn-sm veylo-btn-ghost" @click="reportPost" title="Report">
+        <button class="btn btn-sm veylo-btn-ghost" @click="reportPost" :title="t('post.report')">
           <i class="bi bi-flag"></i>
         </button>
       </div>
@@ -163,9 +163,9 @@
 
     <!-- Add Context Form -->
     <div v-if="showContextForm" class="mt-2 p-2 rounded" style="background: var(--veylo-surface-2)">
-      <input v-model="contextSummary" class="form-control form-control-sm mb-2" placeholder="Provide helpful neutral context..." />
-      <input v-model="contextSource" class="form-control form-control-sm mb-2" placeholder="Source URL (optional)" />
-      <button class="btn btn-sm veylo-btn-primary" @click="submitContext">Submit Context Note</button>
+      <input v-model="contextSummary" class="form-control form-control-sm mb-2" :placeholder="t('post.contextPlaceholder')" />
+      <input v-model="contextSource" class="form-control form-control-sm mb-2" :placeholder="t('post.sourcePlaceholder')" />
+      <button class="btn btn-sm veylo-btn-primary" @click="submitContext">{{ t('post.submitContext') }}</button>
     </div>
 
     <!-- Comments Drawer -->
@@ -174,10 +174,10 @@
         <input
           v-model="newComment"
           class="form-control form-control-sm"
-          placeholder="Write a thoughtful reply..."
+          :placeholder="t('post.replyPlaceholder')"
           @keyup.enter="submitComment"
         />
-        <button class="btn btn-sm veylo-btn-primary" @click="submitComment">Reply</button>
+        <button class="btn btn-sm veylo-btn-primary" @click="submitComment">{{ t('common.reply') }}</button>
       </div>
       <div v-for="c in comments" :key="c._id" class="p-2 rounded mb-1 small" style="background: var(--veylo-surface-2)">
         <div class="fw-semibold">
@@ -202,7 +202,7 @@ const props = defineProps({
 });
 
 const store = useStore();
-const { lang, t } = useI18n();
+const { lang, locale, t } = useI18n();
 
 const hideCounters = computed(() => store.getters['auth/hideEngagementCounters']);
 const isMine = computed(() => String(store.state.auth.user?.id) === String(props.post.author?._id));
@@ -230,7 +230,7 @@ const displayedText = computed(() =>
 
 function formatTime(iso) {
   if (!iso) return '';
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleDateString(locale.value, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 async function toggleReact() {
@@ -257,18 +257,18 @@ async function submitComment() {
 
 async function repost() {
   await store.dispatch('feed/createPost', {
-    content: `Reposted from @${props.post.author?.username}`,
+    content: t('post.repostedFrom', { username: props.post.author?.username }),
     repostOf: props.post._id,
     isQuoteRepost: true,
   });
-  store.dispatch('ui/notify', { message: 'Reposted to your feed!', variant: 'success' });
+  store.dispatch('ui/notify', { message: t('post.repostedToast'), variant: 'success' });
 }
 
 async function toggleBookmark() {
   const { data } = await api.post(`/posts/${props.post._id}/bookmark`);
   bookmarked.value = data.data.bookmarked;
   store.dispatch('ui/notify', {
-    message: bookmarked.value ? 'Saved to Bookmarks' : 'Removed from Bookmarks',
+    message: bookmarked.value ? t('post.savedBookmarkToast') : t('post.removedBookmarkToast'),
     variant: 'info',
   });
 }
@@ -278,7 +278,7 @@ async function votePoll(optionId) {
     const { data } = await api.post(`/posts/${props.post._id}/poll/vote`, { optionId });
     props.post.poll.options = data.data.options;
   } catch (err) {
-    store.dispatch('ui/notify', { message: err.response?.data?.error?.message || 'Vote failed', variant: 'warning' });
+    store.dispatch('ui/notify', { message: err.response?.data?.error?.message || t('post.voteFailed'), variant: 'warning' });
   }
 }
 
@@ -294,7 +294,9 @@ async function toggleWhy() {
     whyReasons.value = [];
     return;
   }
-  const { data } = await api.get(`/posts/${props.post._id}/why-recommended`);
+  const { data } = await api.get(`/posts/${props.post._id}/why-recommended`, {
+    params: { lang: lang.value },
+  });
   whyReasons.value = data.data.reasons;
 }
 
@@ -308,7 +310,7 @@ async function submitContext() {
   contextSummary.value = '';
   contextSource.value = '';
   showContextForm.value = false;
-  store.dispatch('ui/notify', { message: 'Context note added (+reputation for cited sources)!', variant: 'success' });
+  store.dispatch('ui/notify', { message: t('post.contextAddedToast'), variant: 'success' });
 }
 
 async function reportPost() {
@@ -316,13 +318,13 @@ async function reportPost() {
     targetType: 'post',
     targetId: props.post._id,
     reason: 'other',
-    details: 'Reported from feed',
+    details: t('post.reportedFromFeed'),
   });
-  store.dispatch('ui/notify', { message: 'Report submitted to VEYLO Trust & Safety', variant: 'warning' });
+  store.dispatch('ui/notify', { message: t('post.reportSubmittedToast'), variant: 'warning' });
 }
 
 async function deleteMine() {
   await store.dispatch('feed/deletePost', props.post._id);
-  store.dispatch('ui/notify', { message: 'Post deleted', variant: 'secondary' });
+  store.dispatch('ui/notify', { message: t('post.deletedToast'), variant: 'secondary' });
 }
 </script>

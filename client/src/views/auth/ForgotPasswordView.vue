@@ -2,15 +2,15 @@
   <AppShell :show-sidebar="false">
     <div class="container py-5" style="max-width: 460px">
       <div class="veylo-card p-4 p-md-5">
-        <h4 class="fw-bold mb-2">Forgot Password</h4>
-        <p class="small veylo-text-muted mb-3">Enter your account email to receive a secure password reset link.</p>
+        <h4 class="fw-bold mb-2">{{ t('auth.forgotTitle') }}</h4>
+        <p class="small veylo-text-muted mb-3">{{ t('auth.forgotSubtitle') }}</p>
         <div v-if="message" class="alert alert-success small">{{ message }}</div>
         <div v-if="devToken" class="alert alert-info small">
-          Dev Reset Link: <router-link :to="`/reset-password?token=${devToken}`">Reset Password Now</router-link>
+          {{ t('auth.devResetLink') }} <router-link :to="`/reset-password?token=${devToken}`">{{ t('auth.resetPasswordNow') }}</router-link>
         </div>
         <form @submit.prevent="submit">
           <input v-model="email" type="email" class="form-control mb-3" required placeholder="you@example.com" />
-          <button class="btn veylo-btn-primary w-100" type="submit">Send Reset Link</button>
+          <button class="btn veylo-btn-primary w-100" type="submit">{{ t('auth.sendResetLink') }}</button>
         </form>
       </div>
     </div>
@@ -21,7 +21,9 @@
 import { ref } from 'vue';
 import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
+import { useI18n } from '@/composables/useI18n';
 
+const { t } = useI18n();
 const email = ref('');
 const message = ref('');
 const devToken = ref('');

@@ -11,10 +11,10 @@
             <div class="fw-bold small d-flex align-items-center gap-2">
               <i class="bi bi-sliders text-primary"></i>
               <span>{{ t('feed.title') }}</span>
-              <span v-if="chronologicalOnly" class="badge bg-primary-subtle text-primary rounded-pill">Chronological Only</span>
+              <span v-if="chronologicalOnly" class="badge bg-primary-subtle text-primary rounded-pill">{{ t('feed.chronologicalBadge') }}</span>
             </div>
             <button class="btn btn-sm veylo-btn-ghost py-0 px-2" @click="showRules = !showRules">
-              {{ showRules ? 'Close Rules' : 'Customize Rules' }}
+              {{ showRules ? t('feed.closeRules') : t('feed.customizeRules') }}
             </button>
           </div>
 
@@ -27,7 +27,7 @@
               :class="{ active: feedType === mode.id }"
               @click="switchFeed(mode.id)"
             >
-              <i :class="mode.icon" class="me-1"></i> {{ mode.label }}
+              <i :class="mode.icon" class="me-1"></i> {{ t(mode.labelKey) }}
             </button>
           </div>
 
@@ -37,22 +37,22 @@
               <div class="col-sm-6">
                 <div class="form-check form-switch">
                   <input id="chronoToggle" v-model="rules.chronologicalOnly" class="form-check-input" type="checkbox" />
-                  <label class="form-check-label" for="chronoToggle">Chronological-only feed</label>
+                  <label class="form-check-label" for="chronoToggle">{{ t('feed.chronologicalToggle') }}</label>
                 </div>
               </div>
               <div class="col-sm-6">
                 <div class="form-check form-switch">
                   <input id="recToggle" v-model="rules.disablePersonalizedRecommendations" class="form-check-input" type="checkbox" />
-                  <label class="form-check-label" for="recToggle">Disable personalized ranking</label>
+                  <label class="form-check-label" for="recToggle">{{ t('feed.disableRecsToggle') }}</label>
                 </div>
               </div>
               <div class="col-12">
-                <label class="form-label mb-1">Hide topics (comma-separated hashtags)</label>
-                <input v-model="hiddenTopicsInput" class="form-control form-control-sm" placeholder="e.g. politics, spoilers" />
+                <label class="form-label mb-1">{{ t('feed.hideTopicsLabel') }}</label>
+                <input v-model="hiddenTopicsInput" class="form-control form-control-sm" :placeholder="t('feed.hideTopicsPlaceholder')" />
               </div>
               <div class="col-12 d-flex gap-2 mt-2">
-                <button class="btn btn-sm veylo-btn-primary" @click="saveRules">Apply Rules</button>
-                <button class="btn btn-sm veylo-btn-ghost" @click="resetRules">Reset Preferences</button>
+                <button class="btn btn-sm veylo-btn-primary" @click="saveRules">{{ t('feed.applyRules') }}</button>
+                <button class="btn btn-sm veylo-btn-ghost" @click="resetRules">{{ t('feed.resetRules') }}</button>
               </div>
             </div>
           </div>
@@ -75,13 +75,13 @@
         <!-- Empty State -->
         <div v-if="!loading && items.length === 0" class="veylo-card p-5 text-center veylo-text-muted">
           <i class="bi bi-inbox fs-1 d-block mb-2"></i>
-          <div>No posts match your current feed rules yet. Try switching to <strong>Latest</strong> or <strong>For You</strong>.</div>
+          <div>{{ t('feed.emptyFeed') }}</div>
         </div>
 
         <!-- Cursor Pagination Load More -->
         <div v-if="hasMore" class="text-center my-3">
           <button class="btn veylo-btn-ghost px-4" :disabled="loading" @click="loadMore">
-            {{ loading ? 'Loading...' : 'Load More Posts' }}
+            {{ loading ? t('common.loading') : t('common.loadMore') }}
           </button>
         </div>
       </div>
@@ -89,7 +89,7 @@
       <!-- Right Sidebar: Suggested People & Quick Wellbeing -->
       <div class="col-xl-4 d-none d-xl-block">
         <div class="veylo-card p-3 mb-3">
-          <h6 class="fw-bold mb-3">Verified People to Follow</h6>
+          <h6 class="fw-bold mb-3">{{ t('feed.suggestedTitle') }}</h6>
           <div v-for="u in suggested" :key="u._id" class="d-flex align-items-center justify-content-between mb-2">
             <router-link :to="`/profile/${u.username}`" class="d-flex align-items-center gap-2 text-decoration-none">
               <img :src="u.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${u.username}`" class="veylo-avatar" style="width: 36px; height: 36px" />
@@ -98,14 +98,14 @@
                 <div class="small veylo-text-muted">@{{ u.username }}</div>
               </div>
             </router-link>
-            <button class="btn btn-sm veylo-btn-ghost py-0 px-2" @click="followUser(u._id)">Follow</button>
+            <button class="btn btn-sm veylo-btn-ghost py-0 px-2" @click="followUser(u._id)">{{ t('common.follow') }}</button>
           </div>
         </div>
 
         <div class="veylo-card p-3">
-          <h6 class="fw-bold mb-2"><i class="bi bi-heart-pulse text-primary me-1"></i> Digital Wellbeing</h6>
-          <p class="small veylo-text-muted mb-2">Take control of your time, quiet hours, and feed calm.</p>
-          <router-link to="/wellbeing" class="btn btn-sm veylo-btn-ghost w-100">Open Wellbeing Dashboard</router-link>
+          <h6 class="fw-bold mb-2"><i class="bi bi-heart-pulse text-primary me-1"></i> {{ t('feed.wellbeingCardTitle') }}</h6>
+          <p class="small veylo-text-muted mb-2">{{ t('feed.wellbeingCardDesc') }}</p>
+          <router-link to="/wellbeing" class="btn btn-sm veylo-btn-ghost w-100">{{ t('feed.openWellbeing') }}</router-link>
         </div>
       </div>
     </div>
@@ -178,7 +178,7 @@ async function saveRules() {
   });
   showRules.value = false;
   await store.dispatch('feed/loadFeed', { type: feedType.value, append: false });
-  store.dispatch('ui/notify', { message: 'My Feed, My Rules updated!', variant: 'success' });
+  store.dispatch('ui/notify', { message: t('feed.rulesSavedToast'), variant: 'success' });
 }
 
 async function resetRules() {
@@ -187,12 +187,12 @@ async function resetRules() {
   rules.disablePersonalizedRecommendations = false;
   hiddenTopicsInput.value = '';
   await store.dispatch('feed/loadFeed', { type: 'for_you', append: false });
-  store.dispatch('ui/notify', { message: 'Recommendation preferences reset', variant: 'info' });
+  store.dispatch('ui/notify', { message: t('feed.rulesResetToast'), variant: 'info' });
 }
 
 async function followUser(userId) {
   await api.post(`/users/${userId}/follow`);
   suggested.value = suggested.value.filter((u) => u._id !== userId);
-  store.dispatch('ui/notify', { message: 'Followed!', variant: 'success' });
+  store.dispatch('ui/notify', { message: t('feed.followedToast'), variant: 'success' });
 }
 </script>

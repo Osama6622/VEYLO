@@ -13,7 +13,7 @@
           v-model="articleTitle"
           type="text"
           class="form-control mb-2 fw-bold"
-          placeholder="Article headline..."
+          :placeholder="t('composer.articleHeadline')"
         />
         <textarea
           v-model="content"
@@ -24,34 +24,34 @@
 
         <!-- Poll Builder -->
         <div v-if="showPoll" class="p-2 rounded mb-2" style="background: var(--veylo-surface-2)">
-          <input v-model="pollQuestion" class="form-control form-control-sm mb-2" placeholder="Poll question..." />
+          <input v-model="pollQuestion" class="form-control form-control-sm mb-2" :placeholder="t('composer.pollQuestion')" />
           <div class="d-flex flex-column gap-1">
             <input
               v-for="(_, idx) in pollOptions"
               :key="idx"
               v-model="pollOptions[idx]"
               class="form-control form-control-sm"
-              :placeholder="`Option ${idx + 1}`"
+              :placeholder="t('composer.optionN', { n: idx + 1 })"
             />
           </div>
           <button type="button" class="btn btn-link btn-sm p-0 mt-1" @click="pollOptions.push('')" v-if="pollOptions.length < 4">
-            + Add option
+            {{ t('composer.addOption') }}
           </button>
         </div>
 
         <!-- Optional Image URL / File -->
         <div v-if="showMedia" class="mb-2 d-flex gap-2">
-          <input v-model="mediaUrl" class="form-control form-control-sm" placeholder="Paste image/video URL..." />
+          <input v-model="mediaUrl" class="form-control form-control-sm" :placeholder="t('composer.mediaUrlPlaceholder')" />
           <input type="file" ref="fileInput" class="form-control form-control-sm" accept="image/*,video/*" @change="onFile" />
         </div>
 
         <!-- Audience, Type & Submit -->
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top" style="border-color: var(--veylo-border) !important">
           <div class="d-flex flex-wrap align-items-center gap-2">
-            <button type="button" class="btn btn-sm veylo-btn-ghost" @click="showMedia = !showMedia" title="Add Media">
+            <button type="button" class="btn btn-sm veylo-btn-ghost" @click="showMedia = !showMedia" :title="t('composer.addMedia')">
               <i class="bi bi-image"></i>
             </button>
-            <button type="button" class="btn btn-sm veylo-btn-ghost" @click="showPoll = !showPoll" title="Create Poll">
+            <button type="button" class="btn btn-sm veylo-btn-ghost" @click="showPoll = !showPoll" :title="t('composer.createPoll')">
               <i class="bi bi-bar-chart-steps"></i>
             </button>
             <button
@@ -59,17 +59,17 @@
               class="btn btn-sm veylo-btn-ghost"
               :class="{ 'border-primary text-primary': postType === 'article' }"
               @click="postType = postType === 'article' ? 'text' : 'article'"
-              title="Long-form Article"
+              :title="t('composer.longFormArticle')"
             >
               <i class="bi bi-file-earmark-richtext"></i>
             </button>
 
             <select v-model="visibility" class="form-select form-select-sm w-auto">
-              <option value="public">🌍 Public</option>
-              <option value="followers">👥 Followers</option>
-              <option value="friends">💜 Friends</option>
-              <option value="circle" v-if="circles.length > 0">⭕ VEYLO Circle</option>
-              <option value="private">🔒 Only Me</option>
+              <option value="public">🌍 {{ t('common.public') }}</option>
+              <option value="followers">👥 {{ t('common.followers') }}</option>
+              <option value="friends">💜 {{ t('common.friends') }}</option>
+              <option value="circle" v-if="circles.length > 0">⭕ {{ t('composer.veyloCircle') }}</option>
+              <option value="private">🔒 {{ t('common.onlyMe') }}</option>
             </select>
 
             <select v-if="visibility === 'circle'" v-model="circleId" class="form-select form-select-sm w-auto">
@@ -83,7 +83,7 @@
             :disabled="submitting"
             @click="submitPost"
           >
-            {{ submitting ? 'Publishing...' : t('feed.publish') }}
+            {{ submitting ? t('composer.publishing') : t('feed.publish') }}
           </button>
         </div>
       </div>
@@ -172,11 +172,11 @@ async function submitPost() {
     showMedia.value = false;
     mediaUrl.value = '';
     selectedFile.value = null;
-    store.dispatch('ui/notify', { message: 'Post published to VEYLO!', variant: 'success' });
+    store.dispatch('ui/notify', { message: t('composer.publishedToast'), variant: 'success' });
     emit('created', created);
   } catch (err) {
     store.dispatch('ui/notify', {
-      message: err.response?.data?.error?.message || 'Failed to publish post',
+      message: err.response?.data?.error?.message || t('composer.publishError'),
       variant: 'danger',
     });
   } finally {

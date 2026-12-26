@@ -516,7 +516,8 @@ router.get(
   asyncHandler(async (req, res) => {
     const post = await Post.findById(req.params.postId).populate('author', 'isVerifiedHuman username');
     if (!post) throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND');
-    const reasons = explainRecommendation(post, req.user);
+    const lang = req.query.lang === 'ar' ? 'ar' : 'en';
+    const reasons = explainRecommendation(post, req.user, lang);
     res.json({ success: true, data: { reasons } });
   })
 );

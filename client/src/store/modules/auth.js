@@ -63,7 +63,16 @@ export default {
         if (data.data.settings?.theme) {
           dispatch('ui/setTheme', data.data.settings.theme, { root: true });
         }
-        if (data.data.settings?.language) {
+        const explicitLang =
+          localStorage.getItem('veylo_lang_explicit') === '1'
+            ? localStorage.getItem('veylo_lang')
+            : null;
+        if (explicitLang) {
+          dispatch('ui/setLanguage', explicitLang, { root: true });
+          if (data.data.settings && data.data.settings.language !== explicitLang) {
+            api.patch('/users/me/settings', { language: explicitLang }).catch(() => {});
+          }
+        } else if (data.data.settings?.language) {
           dispatch('ui/setLanguage', data.data.settings.language, { root: true });
         }
         connectSocket(state.accessToken);

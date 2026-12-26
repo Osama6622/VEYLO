@@ -2,19 +2,19 @@
   <AppShell>
     <div class="d-flex justify-content-between align-items-center mb-4">
       <div>
-        <h3 class="fw-bold mb-1">VEYLO Marketplace</h3>
-        <p class="small veylo-text-muted mb-0">Buy and sell safely with Human ID verified sellers.</p>
+        <h3 class="fw-bold mb-1">{{ t('commerce.marketplaceTitle') }}</h3>
+        <p class="small veylo-text-muted mb-0">{{ t('commerce.marketplaceSubtitle') }}</p>
       </div>
-      <button class="btn btn-sm veylo-btn-primary" @click="showCreate = !showCreate">+ New Listing</button>
+      <button class="btn btn-sm veylo-btn-primary" @click="showCreate = !showCreate">{{ t('commerce.newListing') }}</button>
     </div>
 
     <div v-if="showCreate" class="veylo-card p-3 mb-4">
       <div class="row g-2">
-        <div class="col-md-3"><input v-model="form.title" class="form-control form-control-sm" placeholder="Product title" /></div>
-        <div class="col-md-2"><input v-model="form.price" type="number" class="form-control form-control-sm" placeholder="Price (USD)" /></div>
-        <div class="col-md-2"><input v-model="form.category" class="form-control form-control-sm" placeholder="Category" /></div>
-        <div class="col-md-3"><input v-model="form.description" class="form-control form-control-sm" placeholder="Description" /></div>
-        <div class="col-md-2"><button class="btn btn-sm veylo-btn-primary w-100" @click="createListing">Post Listing</button></div>
+        <div class="col-md-3"><input v-model="form.title" class="form-control form-control-sm" :placeholder="t('commerce.productTitle')" /></div>
+        <div class="col-md-2"><input v-model="form.price" type="number" class="form-control form-control-sm" :placeholder="t('commerce.priceUsd')" /></div>
+        <div class="col-md-2"><input v-model="form.category" class="form-control form-control-sm" :placeholder="t('common.category')" /></div>
+        <div class="col-md-3"><input v-model="form.description" class="form-control form-control-sm" :placeholder="t('common.description')" /></div>
+        <div class="col-md-2"><button class="btn btn-sm veylo-btn-primary w-100" @click="createListing">{{ t('commerce.postListing') }}</button></div>
       </div>
     </div>
 
@@ -32,12 +32,12 @@
                 <h6 class="fw-bold mb-0">{{ item.title }}</h6>
                 <span class="fw-bold text-primary">{{ item.currency }} {{ item.price }}</span>
               </div>
-              <div class="small veylo-text-muted mb-2">{{ item.category }} · {{ item.location || 'Global' }}</div>
+              <div class="small veylo-text-muted mb-2">{{ item.category }} · {{ item.location || t('commerce.global') }}</div>
               <p class="small mb-2">{{ item.description }}</p>
             </div>
             <div class="d-flex justify-content-between align-items-center pt-2 border-top small">
               <span>{{ item.seller?.fullName }} <i v-if="item.verifiedSeller" class="bi bi-patch-check-fill text-primary"></i></span>
-              <router-link :to="`/profile/${item.seller?.username}`" class="btn btn-sm veylo-btn-ghost py-0">Contact</router-link>
+              <router-link :to="`/profile/${item.seller?.username}`" class="btn btn-sm veylo-btn-ghost py-0">{{ t('common.contact') }}</router-link>
             </div>
           </div>
         </div>
@@ -50,7 +50,9 @@
 import { ref, reactive, onMounted } from 'vue';
 import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
+import { useI18n } from '@/composables/useI18n';
 
+const { t } = useI18n();
 const listings = ref([]);
 const showCreate = ref(false);
 const form = reactive({ title: '', price: 25, category: 'Electronics', description: '' });

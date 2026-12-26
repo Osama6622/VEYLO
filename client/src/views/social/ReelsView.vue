@@ -2,20 +2,20 @@
   <AppShell>
     <div class="d-flex justify-content-between align-items-center mb-4">
       <div>
-        <h3 class="fw-bold mb-1">VEYLO Reels</h3>
-        <p class="small veylo-text-muted mb-0">Vertical short-form video powered by async BullMQ media transcoding.</p>
+        <h3 class="fw-bold mb-1">{{ t('reels.reelsTitle') }}</h3>
+        <p class="small veylo-text-muted mb-0">{{ t('reels.reelsSubtitle') }}</p>
       </div>
       <button class="btn btn-sm veylo-btn-primary" @click="showUpload = !showUpload">
-        <i class="bi bi-camera-reels me-1"></i> Upload Reel
+        <i class="bi bi-camera-reels me-1"></i> {{ t('reels.uploadReel') }}
       </button>
     </div>
 
     <div v-if="showUpload" class="veylo-card p-3 mb-4">
       <div class="row g-2">
-        <div class="col-md-4"><input v-model="form.videoUrl" class="form-control form-control-sm" placeholder="MP4 Video URL" /></div>
-        <div class="col-md-4"><input v-model="form.caption" class="form-control form-control-sm" placeholder="Caption & #hashtags" /></div>
-        <div class="col-md-2"><input v-model="form.audioTitle" class="form-control form-control-sm" placeholder="Audio track" /></div>
-        <div class="col-md-2"><button class="btn btn-sm veylo-btn-primary w-100" @click="createReel">Publish</button></div>
+        <div class="col-md-4"><input v-model="form.videoUrl" class="form-control form-control-sm" :placeholder="t('reels.videoUrlPlaceholder')" /></div>
+        <div class="col-md-4"><input v-model="form.caption" class="form-control form-control-sm" :placeholder="t('reels.captionHashtagsPlaceholder')" /></div>
+        <div class="col-md-2"><input v-model="form.audioTitle" class="form-control form-control-sm" :placeholder="t('reels.audioTrackPlaceholder')" /></div>
+        <div class="col-md-2"><button class="btn btn-sm veylo-btn-primary w-100" @click="createReel">{{ t('feed.publish') }}</button></div>
       </div>
     </div>
 
@@ -44,8 +44,10 @@ import { ref, reactive, onMounted } from 'vue';
 import { useStore } from 'vuex';
 import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
+import { useI18n } from '@/composables/useI18n';
 
 const store = useStore();
+const { t } = useI18n();
 const reels = ref([]);
 const showUpload = ref(false);
 const form = reactive({ videoUrl: '', caption: '', audioTitle: 'Original Audio' });
@@ -62,7 +64,7 @@ async function createReel() {
   form.videoUrl = '';
   form.caption = '';
   showUpload.value = false;
-  store.dispatch('ui/notify', { message: 'Reel queued for background processing!', variant: 'success' });
+  store.dispatch('ui/notify', { message: t('reels.reelQueuedToast'), variant: 'success' });
 }
 
 async function likeReel(r) {

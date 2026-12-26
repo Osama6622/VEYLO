@@ -16,8 +16,8 @@
               v-model="quickSearch"
               type="search"
               class="form-control border-0"
-              placeholder="Search people, posts, Knowledge Rooms, Marketplace..."
-              aria-label="Global search"
+              :placeholder="t('nav.searchPlaceholder')"
+              :aria-label="t('nav.globalSearchAria')"
             />
           </div>
         </form>
@@ -27,7 +27,7 @@
             class="btn btn-sm veylo-btn-ghost px-2"
             type="button"
             @click="toggleLanguage"
-            :title="lang === 'en' ? 'Switch to Arabic (RTL)' : 'Switch to English (LTR)'"
+            :title="lang === 'en' ? t('nav.switchToAr') : t('nav.switchToEn')"
           >
             {{ lang === 'en' ? 'العربية' : 'EN' }}
           </button>
@@ -36,13 +36,13 @@
             class="btn btn-sm veylo-btn-ghost px-2"
             type="button"
             @click="toggleTheme"
-            aria-label="Toggle color theme"
+            :aria-label="t('nav.toggleTheme')"
           >
             <i :class="theme === 'dark' ? 'bi bi-sun-fill' : 'bi bi-moon-stars-fill'"></i>
           </button>
 
           <template v-if="isAuth">
-            <router-link to="/notifications" class="btn btn-sm veylo-btn-ghost position-relative px-2" aria-label="Notifications">
+            <router-link to="/notifications" class="btn btn-sm veylo-btn-ghost position-relative px-2" :aria-label="t('nav.notifications')">
               <i class="bi bi-bell-fill"></i>
               <span
                 v-if="unreadCount > 0"
@@ -58,7 +58,7 @@
               to="/verify-identity"
               class="btn btn-sm btn-warning rounded-pill fw-semibold d-none d-sm-inline-flex align-items-center gap-1"
             >
-              <i class="bi bi-shield-exclamation"></i> Verify ID
+              <i class="bi bi-shield-exclamation"></i> {{ t('nav.verifyId') }}
             </router-link>
 
             <router-link :to="`/profile/${user?.username}`" class="d-flex align-items-center gap-2 text-decoration-none">
@@ -90,7 +90,7 @@
         <!-- Left Navigation Rail -->
         <aside class="col-lg-3 d-none d-lg-block">
           <div class="veylo-card p-3 position-sticky" style="top: 76px">
-            <nav class="d-flex flex-column gap-1" aria-label="Primary navigation">
+            <nav class="d-flex flex-column gap-1" :aria-label="t('nav.primaryNavAria')">
               <router-link v-for="item in navItems" :key="item.to" :to="item.to" class="nav-link-veylo">
                 <i :class="item.icon"></i>
                 <span>{{ item.label }}</span>
