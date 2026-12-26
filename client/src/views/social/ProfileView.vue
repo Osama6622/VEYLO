@@ -1,0 +1,155 @@
+<template>
+  <AppShell>
+    <div v-if="profile" class="veylo-card overflow-hidden mb-4">
+      <div
+        class="w-100"
+        style="height: 170px; background: var(--veylo-gradient)"
+        :style="profile.coverUrl ? { backgroundImage: `url(${profile.coverUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
+      ></div>
+      <div class="p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3" style="margin-top: -64px">
+          <img
+            :src="profile.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${profile.username}`"
+            class="rounded-circle border border-4 bg-white"
+            style="width: 108px; height: 108px; object-fit: cover; border-color: var(--veylo-surface) !important"
+          />
+          <div class="d-flex flex-wrap gap-2">
+            <router-link v-if="isOwnProfile" to="/profile/edit" class="btn btn-sm veylo-btn-primary">Edit Profile</router-link>
+            <template v-else>
+              <button class="btn btn-sm veylo-btn-primary" @click="toggleFollow">
+                {{ isFollowing ? 'Following' : followPending ? 'Requested' : 'Follow' }}
+              </button>
+              <button class="btn btn-sm veylo-btn-ghost" @click="startMessage">Message</button>
+              <button class="btn btn-sm veylo-btn-ghost text-danger" @click="blockUser">Block</button>
+            </template>
+          </div>
+        </div>
+
+        <div class="mt-3">
+          <div class="d-flex align-items-center flex-wrap gap-2">
+            <h4 class="fw-bold mb-0">{{ profile.fullName }}</h4>
+            <HumanIdBadge :verified="profile.isVerifiedHuman" />
+            <span class="badge bg-secondary-subtle text-secondary rounded-pill text-capitalize">{{ profile.accountType || 'personal' }}</span>
+          </div>
+          <div class="small veylo-text-muted mb-2">@{{ profile.username }} <span v-if="profile.location">· {{ profile.location }}</span></div>
+          <p class="mb-2">{{ profile.bio }}</p>
+          <div class="d-flex flex-wrap gap-4 small">
+            <router-link :to="`/profile/${profile.username}/followers`" class="text-decoration-none" style="color: var(--veylo-text)">
+              <strong>{{ profile.stats?.followersCount || 0 }}</strong> <span class="veylo-text-muted">Followers</span>
+            </router-link>
+            <router-link :to="`/profile/${profile.username}/following`" class="text-decoration-none" style="color: var(--veylo-text)">
+              <strong>{{ profile.stats?.followingCount || 0 }}</strong> <span class="veylo-text-muted">Following</span>
+            </router-link>
+            <span v-if="profile.reputation?.enabled">
+              <strong>{{ profile.reputation?.score || 0 }}</strong> <span class="veylo-text-muted">Contribution Reputation</span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Private Account Notice -->
+    <div v-if="restricted" class="veylo-card p-5 text-center veylo-text-muted">
+      <i class="bi bi-lock-fill fs-1 d-block mb-2"></i>
+      <h5>This account is private</h5>
+      <p class="small mb-0">Follow @{{ profile?.username }} to see their posts and media.</p>
+    </div>
+
+    <!-- Followers / Following / Friends List Mode or Posts Tabs -->
+    <div v-else-if="listMode" class="veylo-card p-3">
+      <h5 class="fw-bold mb-3 text-capitalize">{{ listMode }}</h5>
+      <div v-for="u in userList" :key="u._id" class="d-flex align-items-center justify-content-between py-2 border-bottom">
+        <router-link :to="`/profile/${u.username}`" class="d-flex align-items-center gap-2 text-decoration-none">
+          <img :src="u.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${u.username}`" class="veylo-avatar" />
+          <div>
+            <div class="fw-semibold" style="color: var(--veylo-text)">{{ u.fullName }}</div>
+            <div class="small veylo-text-muted">@{{ u.username }}</div>
+          </div>
+        </router-link>
+      </div>
+      <div v-if="!userList.length" class="small veylo-text-muted py-3">No users in this list yet.</div>
+    </div>
+
+    <div v-else>
+      <div class="veylo-pill-nav mb-3">
+        <button class="veylo-pill" :class="{ active: activeTab === 'posts' }" @click="loadTab('posts')">Posts</button>
+        <button class="veylo-pill" :class="{ active: activeTab === 'media' }" @click="loadTab('media')">Media</button>
+        <button class="veylo-pill" :class="{ active: activeTab === 'likes' }" @click="loadTab('likes')">Likes</button>
+      </div>
+      <PostCard v-for="p in posts" :key="p._id" :post="p" />
+    </div>
+  </AppShell>
+</template>
+
+<script setup>
+import { ref, computed, watch, onMounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useStore } from 'vuex';
+import api from '@/services/api';
+import AppShell from '@/components/layout/AppShell.vue';
+import PostCard from '@/components/posts/PostCard.vue';
+import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
+
+const route = useRoute();
+const router = useRouter();
+const store = useStore();
+
+const profile = ref(null);
+const restricted = ref(false);
+const isFollowing = ref(false);
+const followPending = ref(false);
+const posts = ref([]);
+const activeTab = ref('posts');
+const userList = ref([]);
+
+const listMode = computed(() => route.meta.listMode || null);
+const isOwnProfile = computed(() => store.state.auth.user?.username === profile.value?.username);
+
+async function loadProfile() {
+  const username = route.params.username || store.state.auth.user?.username;
+  if (!username) return;
+  const { data } = await api.get(`/users/${username}`);
+  profile.value = data.data.profile;
+  restricted.value = data.data.restricted;
+  isFollowing.value = data.data.isFollowing;
+  followPending.value = data.data.followPending;
+  posts.value = data.data.posts || [];
+
+  if (listMode.value === 'followers') {
+    const res = await api.get(`/users/${username}/followers`);
+    userList.value = res.data.data;
+  } else if (listMode.value === 'following') {
+    const res = await api.get(`/users/${username}/following`);
+    userList.value = res.data.data;
+  } else if (listMode.value === 'friends') {
+    const res = await api.get('/users/me/friends');
+    userList.value = res.data.data.friends || [];
+  }
+}
+
+async function loadTab(tab) {
+  activeTab.value = tab;
+  const { data } = await api.get(`/users/${profile.value.username}/posts`, { params: { tab } });
+  posts.value = data.data;
+}
+
+async function toggleFollow() {
+  const { data } = await api.post(`/users/${profile.value._id}/follow`);
+  isFollowing.value = data.data.following;
+  followPending.value = data.data.status === 'pending';
+}
+
+async function startMessage() {
+  await api.post('/messaging/conversations', { participantIds: [profile.value._id], type: 'direct' });
+  router.push('/messages');
+}
+
+async function blockUser() {
+  await api.post(`/users/${profile.value._id}/block`);
+  store.dispatch('ui/notify', { message: 'User block toggled', variant: 'warning' });
+  router.push('/feed');
+}
+
+watch(() => [route.params.username, route.meta.listMode], loadProfile);
+onMounted(loadProfile);
+</script>

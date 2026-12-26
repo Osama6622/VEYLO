@@ -1,0 +1,65 @@
+import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+
+export const env = {
+  nodeEnv: process.env.NODE_ENV || 'development',
+  isProd: process.env.NODE_ENV === 'production',
+  isTest: process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST),
+  port: Number(process.env.PORT || 5050),
+  clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+  apiPrefix: process.env.API_PREFIX || '/api/v1',
+
+  mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/veylo',
+  useMemoryDb: process.env.USE_MEMORY_DB === 'true',
+  redisUrl: process.env.REDIS_URL || 'redis://127.0.0.1:6379',
+
+  jwtAccessSecret:
+    process.env.JWT_ACCESS_SECRET ||
+    'veylo_dev_access_secret_change_in_production_64chars_minimum_key',
+  jwtRefreshSecret:
+    process.env.JWT_REFRESH_SECRET ||
+    'veylo_dev_refresh_secret_change_in_production_64chars_minimum_key',
+  jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
+  jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
+  identityHashPepper:
+    process.env.IDENTITY_HASH_PEPPER ||
+    'veylo_dev_identity_pepper_change_in_production_never_expose',
+  cookieSecure: process.env.COOKIE_SECURE === 'true',
+
+  sumsub: {
+    appToken: process.env.SUMSUB_APP_TOKEN || '',
+    secretKey: process.env.SUMSUB_SECRET_KEY || '',
+    webhookSecret: process.env.SUMSUB_WEBHOOK_SECRET || 'veylo_dev_sumsub_webhook_secret',
+    levelName: process.env.SUMSUB_LEVEL_NAME || 'basic-kyc-level',
+    baseUrl: process.env.SUMSUB_BASE_URL || 'https://api.sumsub.com',
+  },
+
+  storageProvider: process.env.STORAGE_PROVIDER || 'local',
+  cloudinary: {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
+    apiKey: process.env.CLOUDINARY_API_KEY || '',
+    apiSecret: process.env.CLOUDINARY_API_SECRET || '',
+  },
+
+  providers: {
+    email: process.env.EMAIL_PROVIDER || 'console',
+    sms: process.env.SMS_PROVIDER || 'console',
+    push: process.env.PUSH_PROVIDER || 'console',
+    ai: process.env.AI_PROVIDER || 'local',
+    payment: process.env.PAYMENT_PROVIDER || 'mock',
+  },
+
+  features: {
+    payments: process.env.FEATURE_PAYMENTS === 'true',
+    webrtcCalls: process.env.FEATURE_WEBRTC_CALLS !== 'false',
+    aiTranslation: process.env.FEATURE_AI_TRANSLATION !== 'false',
+    e2eeMessaging: process.env.FEATURE_E2EE_MESSAGING !== 'false',
+    marketplace: process.env.FEATURE_MARKETPLACE !== 'false',
+    knowledgeRooms: process.env.FEATURE_KNOWLEDGE_ROOMS !== 'false',
+  },
+};

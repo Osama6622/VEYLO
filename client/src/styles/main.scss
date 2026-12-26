@@ -1,0 +1,160 @@
+@use './tokens.scss';
+
+body {
+  background-color: var(--veylo-bg);
+  color: var(--veylo-text);
+  font-family: 'Inter', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+html[dir='rtl'] body {
+  font-family: 'IBM Plex Sans Arabic', 'Inter', system-ui, sans-serif;
+}
+
+h1, h2, h3, h4, h5, .veylo-display {
+  font-family: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.veylo-card {
+  background: var(--veylo-surface);
+  border: 1px solid var(--veylo-border);
+  border-radius: var(--veylo-radius-md);
+  box-shadow: var(--veylo-shadow);
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.veylo-card-hover:hover {
+  border-color: var(--veylo-primary);
+}
+
+.veylo-btn-primary {
+  background: var(--veylo-gradient);
+  border: none;
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 0.55rem 1.25rem;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.veylo-btn-primary:hover {
+  color: #ffffff;
+  opacity: 0.94;
+  transform: translateY(-1px);
+}
+
+.veylo-btn-ghost {
+  background: var(--veylo-surface-2);
+  color: var(--veylo-text);
+  border: 1px solid var(--veylo-border);
+  border-radius: 999px;
+  font-weight: 500;
+}
+.veylo-btn-ghost:hover {
+  border-color: var(--veylo-primary);
+  color: var(--veylo-primary);
+}
+
+.veylo-input,
+.form-control,
+.form-select {
+  background-color: var(--veylo-surface-2) !important;
+  color: var(--veylo-text) !important;
+  border-color: var(--veylo-border) !important;
+  border-radius: var(--veylo-radius-sm);
+}
+
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--veylo-primary) !important;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18) !important;
+}
+
+.veylo-text-muted {
+  color: var(--veylo-text-muted) !important;
+}
+
+.veylo-gradient-text {
+  background: var(--veylo-gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.veylo-badge-human {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: rgba(79, 70, 229, 0.12);
+  color: var(--veylo-primary);
+}
+
+.veylo-pill-nav {
+  display: flex;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.veylo-pill {
+  white-space: nowrap;
+  padding: 0.4rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid var(--veylo-border);
+  background: var(--veylo-surface);
+  color: var(--veylo-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.veylo-pill.active,
+.veylo-pill:hover {
+  background: var(--veylo-primary);
+  border-color: var(--veylo-primary);
+  color: #ffffff;
+}
+
+.veylo-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--veylo-surface-2);
+  border: 2px solid var(--veylo-border);
+}
+
+.veylo-avatar-verified {
+  border-color: var(--veylo-primary);
+}
+
+.veylo-skeleton {
+  background: linear-gradient(90deg, var(--veylo-surface-2) 25%, var(--veylo-border) 50%, var(--veylo-surface-2) 75%);
+  background-size: 200% 100%;
+  animation: veylo-shimmer 1.4s infinite;
+  border-radius: 10px;
+}
+
+@keyframes veylo-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.veylo-context-box {
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: var(--veylo-radius-sm);
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+}
+
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--veylo-text);
+  --bs-table-border-color: var(--veylo-border);
+}

@@ -1,0 +1,524 @@
+import express from 'express';
+import { v4 as uuidv4 } from 'uuid';
+import {
+  Post,
+  PostMedia,
+  Comment,
+  Reaction,
+  Bookmark,
+  Collection,
+  Hashtag,
+  User,
+  Circle,
+  CircleMember,
+  Notification,
+} from '../../models/index.js';
+import { authenticate, optionalAuth } from '../../middleware/auth.middleware.js';
+import { asyncHandler, ApiError } from '../../middleware/error.middleware.js';
+import { upload } from '../../middleware/upload.middleware.js';
+import { mediaService } from '../../services/media.service.js';
+import { detectLanguage, translateText, explainRecommendation } from '../../services/ai.service.js';
+import { canViewProfile, isBlockedBetween } from '../users/users.routes.js';
+
+const router = express.Router();
+
+function extractHashtags(text = '') {
+  const matches = text.match(/#([\p{L}\p{N}_]+)/gu) || [];
+  return [...new Set(matches.map((m) => m.slice(1).toLowerCase()))];
+}
+
+// POST /api/v1/posts — Create post (supports multipart media uploads or JSON)
+router.post(
+  '/',
+  authenticate,
+  upload.array('media', 10),
+  asyncHandler(async (req, res) => {
+    const {
+      type = 'text',
+      content = '',
+      articleTitle = '',
+      visibility = 'public',
+      circleId = null,
+      groupId = null,
+      replyRestriction = 'everyone',
+      locationName = '',
+      linkUrl = '',
+      pollQuestion = '',
+      pollOptions = null,
+      repostOf = null,
+      isQuoteRepost = false,
+      isSponsored = false,
+      sponsorLabel = '',
+      mediaUrls = [],
+    } = req.body || {};
+
+    if (!content && (!req.files || req.files.length === 0) && !repostOf && !pollQuestion && (!mediaUrls || mediaUrls.length === 0)) {
+      throw new ApiError(400, 'Post must include text, media, poll, or repost reference', 'EMPTY_POST');
+    }
+
+    if (visibility === 'circle' && circleId) {
+      const circle = await Circle.findOne({ _id: circleId, owner: req.user._id });
+      if (!circle) throw new ApiError(403, 'Invalid or unauthorized circle', 'INVALID_CIRCLE');
+    }
+
+    const uploadedMediaIds = [];
+    if (req.files && req.files.length > 0) {
+      for (const file of req.files) {
+        const processed = await mediaService.processUpload(file);
+        const mediaDoc = await PostMedia.create({
+          owner: req.user._id,
+          kind: processed.kind,
+          url: processed.url,
+          thumbnailUrl: processed.thumbnailUrl || '',
+          mimeType: processed.mimeType,
+          size: processed.size,
+          processingStatus: processed.processingStatus,
+          provider: processed.provider,
+        });
+        uploadedMediaIds.push(mediaDoc._id);
+      }
+    }
+
+    if (Array.isArray(mediaUrls) && mediaUrls.length > 0) {
+      for (const url of mediaUrls) {
+        if (typeof url === 'string' && url.trim()) {
+          const mediaDoc = await PostMedia.create({
+            owner: req.user._id,
+            kind: url.endsWith('.mp4') ? 'video' : 'image',
+            url: url.trim(),
+            thumbnailUrl: url.trim(),
+          });
+          uploadedMediaIds.push(mediaDoc._id);
+        }
+      }
+    }
+
+    const hashtags = extractHashtags(`${articleTitle} ${content}`);
+    const language = detectLanguage(content || articleTitle);
+
+    let poll = undefined;
+    const parsedOptions = typeof pollOptions === 'string' ? JSON.parse(pollOptions) : pollOptions;
+    if (pollQuestion && Array.isArray(parsedOptions) && parsedOptions.length >= 2) {
+      poll = {
+        question: pollQuestion,
+        options: parsedOptions.slice(0, 6).map((opt) => ({
+          id: uuidv4().slice(0, 8),
+          text: String(opt).trim(),
+          votesCount: 0,
+        })),
+        expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000),
+        voterIds: [],
+      };
+    }
+
+    const resolvedType =
+      poll
+        ? 'poll'
+        : uploadedMediaIds.length > 1
+          ? 'carousel'
+          : uploadedMediaIds.length === 1 && type === 'text'
+            ? 'image'
+            : type;
+
+    const post = await Post.create({
+      author: req.user._id,
+      type: resolvedType,
+      content,
+      articleTitle,
+      language,
+      media: uploadedMediaIds,
+      hashtags,
+      visibility,
+      circle: visibility === 'circle' ? circleId : null,
+      group: groupId || null,
+      replyRestriction,
+      location: locationName ? { name: locationName, countryCode: req.user.countryCode } : undefined,
+      linkPreview: linkUrl ? { url: linkUrl, title: linkUrl } : undefined,
+      poll,
+      repostOf: repostOf || null,
+      isQuoteRepost: Boolean(isQuoteRepost),
+      isSponsored: Boolean(isSponsored),
+      sponsorLabel: isSponsored ? sponsorLabel || 'Sponsored' : '',
+    });
+
+    if (uploadedMediaIds.length > 0) {
+      await PostMedia.updateMany({ _id: { $in: uploadedMediaIds } }, { post: post._id });
+    }
+
+    await User.findByIdAndUpdate(req.user._id, { $inc: { 'stats.postsCount': 1 } });
+
+    if (repostOf) {
+      const orig = await Post.findByIdAndUpdate(repostOf, { $inc: { 'stats.repostsCount': 1 } });
+      if (orig && String(orig.author) !== String(req.user._id)) {
+        await Notification.create({
+          recipient: orig.author,
+          actor: req.user._id,
+          type: 'repost',
+          title: `${req.user.fullName} reposted your post`,
+          link: `/feed`,
+        });
+      }
+    }
+
+    for (const tag of hashtags) {
+      await Hashtag.findOneAndUpdate(
+        { tag },
+        { $inc: { postsCount: 1, recentCount: 1 }, lastUsedAt: new Date() },
+        { upsert: true }
+      );
+    }
+
+    const populated = await Post.findById(post._id)
+      .populate('author', 'fullName username avatarUrl isVerifiedHuman role')
+      .populate('media')
+      .populate({
+        path: 'repostOf',
+        populate: { path: 'author', select: 'fullName username avatarUrl isVerifiedHuman' },
+      });
+
+    res.status(201).json({ success: true, data: populated });
+  })
+);
+
+// GET /api/v1/posts/:postId
+router.get(
+  '/:postId',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const post = await Post.findOne({ _id: req.params.postId, isDeleted: false })
+      .populate('author', 'fullName username avatarUrl isVerifiedHuman role isPrivate')
+      .populate('media')
+      .populate('contextNotes.author', 'fullName username isVerifiedHuman')
+      .populate({
+        path: 'repostOf',
+        populate: { path: 'author', select: 'fullName username avatarUrl isVerifiedHuman' },
+      });
+
+    if (!post) throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND');
+
+    // Enforce visibility & privacy boundaries
+    if (post.visibility === 'private' && (!req.user || String(req.user._id) !== String(post.author._id))) {
+      throw new ApiError(403, 'This post is private', 'PRIVATE_POST');
+    }
+    if (post.visibility === 'circle' && post.circle) {
+      const isOwner = req.user && String(req.user._id) === String(post.author._id);
+      const isMember =
+        req.user &&
+        (await CircleMember.exists({ circle: post.circle, member: req.user._id }));
+      if (!isOwner && !isMember) {
+        throw new ApiError(403, 'This post is restricted to a VEYLO Circle', 'CIRCLE_RESTRICTED');
+      }
+    }
+    if (!(await canViewProfile(req.user, post.author))) {
+      throw new ApiError(403, 'Author profile is private', 'PRIVATE_PROFILE');
+    }
+
+    await Post.findByIdAndUpdate(post._id, { $inc: { 'stats.viewsCount': 1 } });
+
+    res.json({ success: true, data: post });
+  })
+);
+
+// PATCH /api/v1/posts/:postId — Edit post (preserves editHistory for Context Before Sharing)
+router.patch(
+  '/:postId',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const post = await Post.findOne({ _id: req.params.postId, isDeleted: false });
+    if (!post) throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND');
+    if (String(post.author) !== String(req.user._id)) {
+      throw new ApiError(403, 'You can only edit your own posts', 'FORBIDDEN');
+    }
+
+    if (req.body.content !== undefined && req.body.content !== post.content) {
+      post.editHistory.push({ previousContent: post.content, editedAt: new Date() });
+      post.content = req.body.content;
+      post.hashtags = extractHashtags(`${post.articleTitle} ${post.content}`);
+      post.isEdited = true;
+    }
+    if (req.body.visibility) post.visibility = req.body.visibility;
+    if (req.body.replyRestriction) post.replyRestriction = req.body.replyRestriction;
+    await post.save();
+
+    res.json({ success: true, data: post });
+  })
+);
+
+// DELETE /api/v1/posts/:postId
+router.delete(
+  '/:postId',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const post = await Post.findById(req.params.postId);
+    if (!post) throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND');
+    const isOwner = String(post.author) === String(req.user._id);
+    const isMod = ['admin', 'moderator'].includes(req.user.role);
+    if (!isOwner && !isMod) {
+      throw new ApiError(403, 'Not authorized to delete this post', 'FORBIDDEN');
+    }
+    post.isDeleted = true;
+    await post.save();
+    await User.findByIdAndUpdate(post.author, { $inc: { 'stats.postsCount': -1 } });
+    res.json({ success: true, message: 'Post deleted' });
+  })
+);
+
+// POST /api/v1/posts/:postId/react
+router.post(
+  '/:postId/react',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const post = await Post.findOne({ _id: req.params.postId, isDeleted: false });
+    if (!post) throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND');
+    if (await isBlockedBetween(req.user._id, post.author)) {
+      throw new ApiError(403, 'Cannot interact with a blocked user', 'USER_BLOCKED');
+    }
+
+    const type = req.body?.type || 'like';
+    const existing = await Reaction.findOne({
+      user: req.user._id,
+      targetType: 'post',
+      targetId: post._id,
+    });
+
+    if (existing) {
+      if (existing.type === type) {
+        await existing.deleteOne();
+        await Post.findByIdAndUpdate(post._id, { $inc: { 'stats.likesCount': -1 } });
+        return res.json({ success: true, data: { reacted: false, type: null } });
+      }
+      existing.type = type;
+      await existing.save();
+      return res.json({ success: true, data: { reacted: true, type } });
+    }
+
+    await Reaction.create({
+      user: req.user._id,
+      targetType: 'post',
+      targetId: post._id,
+      type,
+    });
+    await Post.findByIdAndUpdate(post._id, { $inc: { 'stats.likesCount': 1 } });
+
+    if (String(post.author) !== String(req.user._id)) {
+      await Notification.create({
+        recipient: post.author,
+        actor: req.user._id,
+        type: 'like',
+        title: `${req.user.fullName} reacted (${type}) to your post`,
+        link: `/feed`,
+      });
+    }
+
+    res.json({ success: true, data: { reacted: true, type } });
+  })
+);
+
+// GET /api/v1/posts/:postId/comments
+router.get(
+  '/:postId/comments',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const comments = await Comment.find({ post: req.params.postId, isDeleted: false })
+      .sort({ createdAt: 1 })
+      .populate('author', 'fullName username avatarUrl isVerifiedHuman role');
+    res.json({ success: true, data: comments });
+  })
+);
+
+// POST /api/v1/posts/:postId/comments
+router.post(
+  '/:postId/comments',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const post = await Post.findOne({ _id: req.params.postId, isDeleted: false });
+    if (!post) throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND');
+    if (await isBlockedBetween(req.user._id, post.author)) {
+      throw new ApiError(403, 'Cannot comment on a blocked user post', 'USER_BLOCKED');
+    }
+    if (post.replyRestriction === 'nobody' && String(post.author) !== String(req.user._id)) {
+      throw new ApiError(403, 'Replies are disabled on this post', 'REPLIES_DISABLED');
+    }
+
+    const content = String(req.body?.content || '').trim();
+    if (!content) throw new ApiError(400, 'Comment text is required', 'EMPTY_COMMENT');
+
+    const parentComment = req.body?.parentComment || null;
+    const comment = await Comment.create({
+      post: post._id,
+      author: req.user._id,
+      parentComment,
+      content,
+      language: detectLanguage(content),
+    });
+
+    await Post.findByIdAndUpdate(post._id, { $inc: { 'stats.commentsCount': 1 } });
+    if (parentComment) {
+      await Comment.findByIdAndUpdate(parentComment, { $inc: { repliesCount: 1 } });
+    }
+
+    if (String(post.author) !== String(req.user._id)) {
+      await Notification.create({
+        recipient: post.author,
+        actor: req.user._id,
+        type: parentComment ? 'reply' : 'comment',
+        title: `${req.user.fullName} commented on your post`,
+        body: content.slice(0, 120),
+        link: `/feed`,
+      });
+    }
+
+    const populated = await Comment.findById(comment._id).populate(
+      'author',
+      'fullName username avatarUrl isVerifiedHuman role'
+    );
+    res.status(201).json({ success: true, data: populated });
+  })
+);
+
+// POST /api/v1/posts/:postId/poll/vote
+router.post(
+  '/:postId/poll/vote',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const post = await Post.findById(req.params.postId);
+    if (!post || !post.poll) throw new ApiError(404, 'Poll not found', 'POLL_NOT_FOUND');
+    if (post.poll.voterIds.some((id) => String(id) === String(req.user._id))) {
+      throw new ApiError(400, 'You have already voted in this poll', 'ALREADY_VOTED');
+    }
+    const opt = post.poll.options.find((o) => o.id === req.body?.optionId);
+    if (!opt) throw new ApiError(400, 'Invalid poll option', 'INVALID_OPTION');
+
+    opt.votesCount += 1;
+    post.poll.voterIds.push(req.user._id);
+    await post.save();
+    res.json({ success: true, data: post.poll });
+  })
+);
+
+// POST /api/v1/posts/:postId/bookmark
+router.post(
+  '/:postId/bookmark',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const existing = await Bookmark.findOne({ user: req.user._id, post: req.params.postId });
+    if (existing) {
+      await existing.deleteOne();
+      await Post.findByIdAndUpdate(req.params.postId, { $inc: { 'stats.bookmarksCount': -1 } });
+      return res.json({ success: true, data: { bookmarked: false } });
+    }
+    await Bookmark.create({
+      user: req.user._id,
+      post: req.params.postId,
+      collectionRef: req.body?.collectionId || null,
+    });
+    await Post.findByIdAndUpdate(req.params.postId, { $inc: { 'stats.bookmarksCount': 1 } });
+    res.json({ success: true, data: { bookmarked: true } });
+  })
+);
+
+// GET /api/v1/posts/bookmarks/list
+router.get(
+  '/bookmarks/list',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const bookmarks = await Bookmark.find({ user: req.user._id })
+      .sort({ createdAt: -1 })
+      .populate({
+        path: 'post',
+        populate: [
+          { path: 'author', select: 'fullName username avatarUrl isVerifiedHuman role' },
+          { path: 'media' },
+        ],
+      });
+    res.json({ success: true, data: bookmarks.filter((b) => b.post && !b.post.isDeleted) });
+  })
+);
+
+// Collections CRUD
+router.get(
+  '/collections/list',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const cols = await Collection.find({
+      $or: [{ owner: req.user._id }, { contributors: req.user._id }],
+    }).sort({ createdAt: -1 });
+    res.json({ success: true, data: cols });
+  })
+);
+
+router.post(
+  '/collections',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const col = await Collection.create({
+      owner: req.user._id,
+      name: req.body.name,
+      description: req.body.description || '',
+      isPublic: Boolean(req.body.isPublic),
+    });
+    res.status(201).json({ success: true, data: col });
+  })
+);
+
+// POST /api/v1/posts/:postId/context-notes (Context Before Sharing)
+router.post(
+  '/:postId/context-notes',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const post = await Post.findById(req.params.postId);
+    if (!post) throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND');
+    const summary = String(req.body?.summary || '').trim();
+    if (summary.length < 10) {
+      throw new ApiError(400, 'Context summary must be at least 10 characters', 'INVALID_CONTEXT');
+    }
+    const sources = Array.isArray(req.body?.sources) ? req.body.sources.filter(Boolean) : [];
+    post.contextNotes.push({
+      author: req.user._id,
+      summary,
+      sources,
+      status: 'approved',
+    });
+    await post.save();
+
+    // Reward contribution reputation for citing reliable sources
+    if (sources.length > 0) {
+      await User.findByIdAndUpdate(req.user._id, {
+        $inc: { 'reputation.citedSources': 1, 'reputation.score': 5 },
+      });
+    }
+
+    res.status(201).json({ success: true, data: post.contextNotes });
+  })
+);
+
+// POST /api/v1/posts/:postId/translate (Universal Language — never mutates original text)
+router.post(
+  '/:postId/translate',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const post = await Post.findById(req.params.postId);
+    if (!post) throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND');
+    const targetLang = req.body?.targetLang || 'en';
+    const result = await translateText({
+      text: post.content,
+      targetLang,
+      sourceLang: post.language,
+    });
+    res.json({ success: true, data: result });
+  })
+);
+
+// GET /api/v1/posts/:postId/why-recommended (My Feed, My Rules transparency)
+router.get(
+  '/:postId/why-recommended',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const post = await Post.findById(req.params.postId).populate('author', 'isVerifiedHuman username');
+    if (!post) throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND');
+    const reasons = explainRecommendation(post, req.user);
+    res.json({ success: true, data: { reasons } });
+  })
+);
+
+export default router;

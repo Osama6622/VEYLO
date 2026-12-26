@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 48" fill="none">
+  <defs>
+    <linearGradient id="veyloLogoGrad" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5"/>
+      <stop offset="50%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="4" width="40" height="40" rx="12" fill="url(#veyloLogoGrad)"/>
+  <path d="M12.5 16L21 33.5C21.45 34.4 22.55 34.4 23 33.5L31.5 16" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="22" cy="14.5" r="2.6" fill="#C7D2FE"/>
+  <text x="52" y="32" font-family="'Plus Jakarta Sans', 'Inter', sans-serif" font-size="24" font-weight="800" letter-spacing="1.5" fill="currentColor">VEYLO</text>
+</svg>
