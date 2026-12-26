@@ -1,4 +1,5 @@
 import { io } from 'socket.io-client';
+import { bindCallSocketListeners } from '@/composables/useWebRTC';
 
 let socket = null;
 let boundStore = null;
@@ -39,6 +40,8 @@ export function connectSocket(token, store = null) {
       boundStore.dispatch('messaging/updatePresence', payload);
     }
   });
+
+  bindCallSocketListeners(socket);
 
   return socket;
 }

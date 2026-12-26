@@ -35,20 +35,45 @@ export function initSockets(io) {
     });
 
     // WebRTC Voice/Video/Group Call Signaling
-    socket.on('call:offer', ({ toUserId, offer, callType }) => {
-      io.to(`user:${toUserId}`).emit('call:offer', { fromUserId: userId, offer, callType });
+    socket.on('call:offer', async ({ toUserId, conversationId, offer, callType }) => {
+      const caller = await User.findById(userId)
+        .select('fullName username avatarUrl isVerifiedHuman')
+        .lean()
+        .catch(() => null);
+      io.to(`user:${toUserId}`).emit('call:offer', {
+        fromUserId: userId,
+        fromUser: caller,
+        conversationId: conversationId || null,
+        offer,
+        callType: callType || 'voice',
+      });
     });
 
-    socket.on('call:answer', ({ toUserId, answer }) => {
-      io.to(`user:${toUserId}`).emit('call:answer', { fromUserId: userId, answer });
+    socket.on('call:answer', ({ toUserId, conversationId, answer }) => {
+      io.to(`user:${toUserId}`).emit('call:answer', {
+        fromUserId: userId,
+        conversationId: conversationId || null,
+        answer,
+      });
     });
 
     socket.on('call:ice-candidate', ({ toUserId, candidate }) => {
       io.to(`user:${toUserId}`).emit('call:ice-candidate', { fromUserId: userId, candidate });
     });
 
-    socket.on('call:end', ({ toUserId }) => {
-      io.to(`user:${toUserId}`).emit('call:end', { fromUserId: userId });
+    socket.on('call:reject', ({ toUserId, conversationId, reason }) => {
+      io.to(`user:${toUserId}`).emit('call:reject', {
+        fromUserId: userId,
+        conversationId: conversationId || null,
+        reason: reason || 'declined',
+      });
+    });
+
+    socket.on('call:end', ({ toUserId, conversationId }) => {
+      io.to(`user:${toUserId}`).emit('call:end', {
+        fromUserId: userId,
+        conversationId: conversationId || null,
+      });
     });
 
     socket.on('disconnect', async () => {

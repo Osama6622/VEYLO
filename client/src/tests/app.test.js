@@ -5,6 +5,14 @@ import VeyloLogo from '@/components/common/VeyloLogo.vue';
 import AppShell from '@/components/layout/AppShell.vue';
 import PostComposer from '@/components/posts/PostComposer.vue';
 import PostCard from '@/components/posts/PostCard.vue';
+import NewConversationModal from '@/components/messaging/NewConversationModal.vue';
+import CallModal from '@/components/messaging/CallModal.vue';
+import {
+  ensureUserE2EEKeys,
+  encryptDirectMessage,
+  decryptDirectMessage,
+} from '@/helpers/e2ee';
+import { callState } from '@/composables/useWebRTC';
 import LandingView from '@/views/public/LandingView.vue';
 import LoginView from '@/views/auth/LoginView.vue';
 import SettingsView from '@/views/settings/SettingsView.vue';
@@ -213,6 +221,7 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
     });
     expect(shell.find('a[href="/messages"] .badge').text()).toBe('3');
 
+    const patchSpy = vi.spyOn(api, 'patch').mockResolvedValue({ data: { success: true } });
     const getSpy = vi.spyOn(api, 'get').mockImplementation((url) => {
       if (url === '/messaging/conversations') {
         return Promise.resolve({
@@ -252,6 +261,7 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
     expect(msgView.find('.bi-check2').exists()).toBe(true);
     expect(store.state.messaging.unreadTotal).toBe(0);
 
+    patchSpy.mockRestore();
     getSpy.mockRestore();
     store.commit('messaging/CLEAR');
     store.commit('auth/CLEAR_AUTH');
@@ -307,5 +317,75 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
 
     deleteSpy.mockRestore();
     store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('encrypts and decrypts direct messages with WebCrypto ECDH + AES-256-GCM and blocks third parties', async () => {
+    const aliceKeys = await ensureUserE2EEKeys('alice_e2ee_test');
+    const bobKeys = await ensureUserE2EEKeys('bob_e2ee_test');
+    await ensureUserE2EEKeys('eve_e2ee_test');
+
+    const secretText = 'Secret VEYLO message مرحبا 🔐';
+    const { ciphertext, iv } = await encryptDirectMessage({
+      conversationId: 'convo_test_1',
+      myUserId: 'alice_e2ee_test',
+      peerPublicKeyEncoded: bobKeys.publicKeyEncoded,
+      plaintext: secretText,
+    });
+
+    expect(ciphertext).not.toBe(secretText);
+    expect(iv.length).toBeGreaterThan(8);
+
+    const decryptedByBob = await decryptDirectMessage({
+      conversationId: 'convo_test_1',
+      myUserId: 'bob_e2ee_test',
+      peerPublicKeyEncoded: aliceKeys.publicKeyEncoded,
+      ciphertext,
+      iv,
+    });
+    expect(decryptedByBob).toBe(secretText);
+
+    // Unauthorized Eve cannot decrypt
+    const decryptedByEve = await decryptDirectMessage({
+      conversationId: 'convo_test_1',
+      myUserId: 'eve_e2ee_test',
+      peerPublicKeyEncoded: aliceKeys.publicKeyEncoded,
+      ciphertext,
+      iv,
+    });
+    expect(decryptedByEve).toBeNull();
+  });
+
+  it('renders NewConversationModal and CallModal incoming ring UI cleanly', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        data: [
+          { _id: 'u_s1', fullName: 'Tariq Dev', username: 'tariq_dev', isVerifiedHuman: true },
+        ],
+      },
+    });
+
+    mount(NewConversationModal, {
+      props: { show: true },
+      global: { plugins: [store] },
+    });
+    await flushPromises();
+    expect(document.body.textContent).toContain('Start a New Conversation');
+    expect(document.body.textContent).toContain('Tariq Dev');
+
+    callState.status = 'ringing';
+    callState.callType = 'video';
+    callState.peerUser = { _id: 'u_s1', fullName: 'Tariq Dev', username: 'tariq_dev' };
+
+    mount(CallModal, {
+      global: { plugins: [store] },
+    });
+    await flushPromises();
+    expect(document.body.textContent).toContain('Incoming Video Call');
+    expect(document.body.textContent).toContain('Accept');
+    expect(document.body.textContent).toContain('Decline');
+
+    callState.status = 'idle';
+    getSpy.mockRestore();
   });
 });

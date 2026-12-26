@@ -154,6 +154,9 @@
       <slot />
     </main>
 
+    <!-- Global WebRTC Call Modal -->
+    <CallModal v-if="isAuth" />
+
     <!-- Global Toast -->
     <div
       v-if="toast"
@@ -172,6 +175,7 @@ import { computed, ref } from 'vue';
 import { useStore } from 'vuex';
 import { useRouter } from 'vue-router';
 import VeyloLogo from '@/components/common/VeyloLogo.vue';
+import CallModal from '@/components/messaging/CallModal.vue';
 import { useI18n } from '@/composables/useI18n';
 
 defineProps({

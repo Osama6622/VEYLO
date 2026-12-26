@@ -360,4 +360,79 @@ describe('VEYLO Core Security, Identity & Privacy Test Suite', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('11. Supports E2EE ciphertext messages, reactions, editing, replies, settings, and excludes E2EE from search/translation', async () => {
+    const alice = await registerUser();
+    const bob = await registerUser();
+
+    const convoRes = await request(app)
+      .post('/api/v1/messaging/conversations')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ participantIds: [bob.user.id], type: 'direct', isEncrypted: true });
+    expect(convoRes.status).toBe(201);
+    const convoId = convoRes.body.data._id;
+
+    // Update conversation disappearing timer
+    const patchConvo = await request(app)
+      .patch(`/api/v1/messaging/conversations/${convoId}`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ disappearingSeconds: 3600, isEncrypted: true });
+    expect(patchConvo.status).toBe(200);
+    expect(patchConvo.body.data.disappearingSeconds).toBe(3600);
+
+    // Send an E2EE ciphertext message
+    const e2eeMsg = await request(app)
+      .post(`/api/v1/messaging/conversations/${convoId}/messages`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ isEncrypted: true, ciphertext: 'c2VjcmV0X2NpcGhlcnRleHQ=', iv: 'cmFuZG9tX2l2XzEy' });
+    expect(e2eeMsg.status).toBe(201);
+    expect(e2eeMsg.body.data.content).toBe('');
+    expect(e2eeMsg.body.data.isEncrypted).toBe(true);
+
+    // E2EE messages cannot be translated server-side
+    const transRes = await request(app)
+      .post(`/api/v1/messaging/messages/${e2eeMsg.body.data._id}/translate`)
+      .set('Authorization', `Bearer ${bob.token}`)
+      .send({ targetLang: 'ar' });
+    expect(transRes.status).toBe(400);
+    expect(transRes.body.error.code).toBe('E2EE_UNSUPPORTED');
+
+    // Plaintext message + reply
+    const plainMsg = await request(app)
+      .post(`/api/v1/messaging/conversations/${convoId}/messages`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ isEncrypted: false, content: 'searchable_phase2_marker' });
+    expect(plainMsg.status).toBe(201);
+
+    const replyMsg = await request(app)
+      .post(`/api/v1/messaging/conversations/${convoId}/messages`)
+      .set('Authorization', `Bearer ${bob.token}`)
+      .send({ isEncrypted: false, content: 'Got it!', replyTo: plainMsg.body.data._id });
+    expect(replyMsg.status).toBe(201);
+    expect(replyMsg.body.data.replyTo.content).toBe('searchable_phase2_marker');
+
+    // Search returns plaintext only
+    const searchRes = await request(app)
+      .get('/api/v1/messaging/search?q=searchable_phase2')
+      .set('Authorization', `Bearer ${bob.token}`);
+    expect(searchRes.status).toBe(200);
+    expect(searchRes.body.data.messages.length).toBe(1);
+    expect(searchRes.body.data.messages[0]._id).toBe(plainMsg.body.data._id);
+
+    // React toggle + edit
+    const reactRes = await request(app)
+      .post(`/api/v1/messaging/messages/${plainMsg.body.data._id}/react`)
+      .set('Authorization', `Bearer ${bob.token}`)
+      .send({ emoji: '🔥' });
+    expect(reactRes.status).toBe(200);
+    expect(reactRes.body.data.reactions[0].emoji).toBe('🔥');
+
+    const editRes = await request(app)
+      .patch(`/api/v1/messaging/messages/${plainMsg.body.data._id}`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ content: 'searchable_phase2_edited' });
+    expect(editRes.status).toBe(200);
+    expect(editRes.body.data.isEdited).toBe(true);
+    expect(editRes.body.data.content).toBe('searchable_phase2_edited');
+  });
 });

@@ -74,6 +74,18 @@ export default {
         },
       };
     },
+    UPSERT_CONVERSATION(state, convo) {
+      if (!convo?._id) return;
+      const idx = state.conversations.findIndex((c) => String(c._id) === String(convo._id));
+      if (idx === -1) {
+        state.conversations = [{ ...convo, unreadCount: Number(convo.unreadCount || 0) }, ...state.conversations];
+      } else {
+        const next = [...state.conversations];
+        next.splice(idx, 1, { ...next[idx], ...convo });
+        state.conversations = next;
+      }
+      state.unreadTotal = recalcUnreadTotal(state.conversations);
+    },
     CLEAR(state) {
       state.conversations = [];
       state.unreadTotal = 0;
