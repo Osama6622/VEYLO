@@ -17,6 +17,7 @@ const routes = [
 
   // SOCIAL (12–34)
   { path: '/feed', name: 'feed', meta: { requiresAuth: true }, component: () => import('@/views/social/HomeFeedView.vue') },
+  { path: '/posts/:postId', name: 'post-detail', component: () => import('@/views/social/PostDetailView.vue') },
   { path: '/explore', name: 'explore', component: () => import('@/views/social/ExploreView.vue') },
   { path: '/search', name: 'search', component: () => import('@/views/social/SearchView.vue') },
   { path: '/profile/edit', name: 'edit-profile', meta: { requiresAuth: true }, component: () => import('@/views/social/EditProfileView.vue') },

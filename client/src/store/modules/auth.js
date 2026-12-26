@@ -77,6 +77,7 @@ export default {
         }
         connectSocket(state.accessToken);
         dispatch('notifications/fetch', null, { root: true });
+        dispatch('messaging/fetchConversations', null, { root: true });
         return data.data.user;
       } catch {
         commit('CLEAR_AUTH');
@@ -110,6 +111,8 @@ export default {
         // Ignore network errors on logout
       }
       disconnectSocket();
+      commit('notifications/CLEAR', null, { root: true });
+      commit('messaging/CLEAR', null, { root: true });
       commit('CLEAR_AUTH');
     },
 

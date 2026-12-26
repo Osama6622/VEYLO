@@ -7,6 +7,26 @@ import { translateText } from '../../services/ai.service.js';
 
 const router = express.Router();
 
+// GET /api/v1/messaging/unread-count
+router.get(
+  '/unread-count',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const convos = await Conversation.find({ participants: req.user._id }).select('_id');
+    const convoIds = convos.map((c) => c._id);
+    const totalUnread =
+      convoIds.length > 0
+        ? await Message.countDocuments({
+            conversation: { $in: convoIds },
+            isDeleted: false,
+            sender: { $ne: req.user._id },
+            readBy: { $ne: req.user._id },
+          })
+        : 0;
+    res.json({ success: true, data: { totalUnread } });
+  })
+);
+
 // GET /api/v1/messaging/conversations
 router.get(
   '/conversations',
@@ -16,7 +36,20 @@ router.get(
       .sort({ lastMessageAt: -1 })
       .populate('participants', 'fullName username avatarUrl isVerifiedHuman isOnline lastSeenAt e2eePublicKey')
       .populate('lastMessage');
-    res.json({ success: true, data: conversations });
+
+    const enriched = await Promise.all(
+      conversations.map(async (c) => {
+        const unreadCount = await Message.countDocuments({
+          conversation: c._id,
+          isDeleted: false,
+          sender: { $ne: req.user._id },
+          readBy: { $ne: req.user._id },
+        });
+        return { ...c.toObject(), unreadCount };
+      })
+    );
+
+    res.json({ success: true, data: enriched });
   })
 );
 
@@ -82,13 +115,61 @@ router.get(
       .limit(100)
       .populate('sender', 'fullName username avatarUrl isVerifiedHuman');
 
-    // Mark unread messages as read
+    // Mark unread messages as read and notify participants
+    const updateRes = await Message.updateMany(
+      { conversation: convo._id, readBy: { $ne: req.user._id } },
+      { $addToSet: { readBy: req.user._id } }
+    );
+
+    const io = req.app.get('io');
+    if (io && (updateRes.modifiedCount || 0) > 0) {
+      for (const pId of convo.participants) {
+        io.to(`user:${pId}`).emit('messages:read', {
+          conversationId: String(convo._id),
+          readerId: String(req.user._id),
+        });
+      }
+    }
+
+    const viewerId = String(req.user._id);
+    const enrichedMessages = messages.map((m) => {
+      const obj = m.toObject();
+      const readSet = new Set((obj.readBy || []).map(String));
+      readSet.add(viewerId);
+      return { ...obj, readBy: [...readSet] };
+    });
+
+    res.json({ success: true, data: enrichedMessages });
+  })
+);
+
+// POST /api/v1/messaging/conversations/:id/read
+router.post(
+  '/conversations/:id/read',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const convo = await Conversation.findOne({
+      _id: req.params.id,
+      participants: req.user._id,
+    });
+    if (!convo) throw new ApiError(403, 'Not a participant in this conversation', 'FORBIDDEN');
+
     await Message.updateMany(
       { conversation: convo._id, readBy: { $ne: req.user._id } },
       { $addToSet: { readBy: req.user._id } }
     );
 
-    res.json({ success: true, data: messages });
+    const io = req.app.get('io');
+    if (io) {
+      for (const pId of convo.participants) {
+        io.to(`user:${pId}`).emit('messages:read', {
+          conversationId: String(convo._id),
+          readerId: String(req.user._id),
+        });
+      }
+    }
+
+    res.json({ success: true });
   })
 );
 
@@ -143,23 +224,28 @@ router.post(
       'fullName username avatarUrl isVerifiedHuman'
     );
 
-    // Emit over Socket.IO if available
+    // Emit over Socket.IO to every participant's personal room for live thread & badge updates
     const io = req.app.get('io');
     if (io) {
-      io.to(`convo:${convo._id}`).emit('message:new', populated);
+      for (const pId of convo.participants) {
+        io.to(`user:${pId}`).emit('message:new', populated);
+      }
     }
 
     // Notify other participants
     for (const pId of convo.participants) {
       if (String(pId) !== String(req.user._id)) {
-        await Notification.create({
+        const notif = await Notification.create({
           recipient: pId,
           actor: req.user._id,
           type: 'message',
           title: `New message from ${req.user.fullName}`,
           body: isEncrypted ? 'Encrypted message' : content.slice(0, 80),
-          link: '/messages',
+          link: `/messages?conversation=${convo._id}`,
         });
+        if (io) {
+          io.to(`user:${pId}`).emit('notification:new', notif);
+        }
       }
     }
 

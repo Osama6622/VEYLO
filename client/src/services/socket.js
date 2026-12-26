@@ -1,14 +1,45 @@
 import { io } from 'socket.io-client';
 
 let socket = null;
+let boundStore = null;
 
-export function connectSocket(token) {
+export function bindSocketStore(store) {
+  boundStore = store;
+}
+
+export function connectSocket(token, store = null) {
+  if (store) boundStore = store;
   if (!token) return null;
   if (socket && socket.connected) return socket;
+
+  if (socket) {
+    socket.disconnect();
+    socket = null;
+  }
+
   socket = io('/', {
     auth: { token },
     transports: ['websocket', 'polling'],
   });
+
+  socket.on('notification:new', (notif) => {
+    if (boundStore) {
+      boundStore.commit('notifications/PREPEND_NOTIFICATION', notif);
+    }
+  });
+
+  socket.on('message:new', (msg) => {
+    if (boundStore) {
+      boundStore.dispatch('messaging/handleIncomingMessage', msg);
+    }
+  });
+
+  socket.on('presence:update', (payload) => {
+    if (boundStore) {
+      boundStore.dispatch('messaging/updatePresence', payload);
+    }
+  });
+
   return socket;
 }
 

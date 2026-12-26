@@ -29,7 +29,10 @@
             </span>
           </div>
           <div class="small veylo-text-muted">
-            @{{ post.author?.username }} · {{ formatTime(post.createdAt) }}
+            @{{ post.author?.username }} ·
+            <router-link :to="`/posts/${post._id}`" class="veylo-text-muted text-decoration-none">
+              {{ formatTime(post.createdAt) }}
+            </router-link>
             <span v-if="post.isEdited">· {{ t('common.edited') }}</span>
           </div>
         </div>
@@ -191,7 +194,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useStore } from 'vuex';
 import api from '@/services/api';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
@@ -199,6 +202,7 @@ import { useI18n } from '@/composables/useI18n';
 
 const props = defineProps({
   post: { type: Object, required: true },
+  defaultShowComments: { type: Boolean, default: false },
 });
 
 const store = useStore();
@@ -327,4 +331,10 @@ async function deleteMine() {
   await store.dispatch('feed/deletePost', props.post._id);
   store.dispatch('ui/notify', { message: t('post.deletedToast'), variant: 'secondary' });
 }
+
+onMounted(() => {
+  if (props.defaultShowComments) {
+    toggleComments();
+  }
+});
 </script>

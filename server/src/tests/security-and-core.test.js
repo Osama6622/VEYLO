@@ -247,4 +247,68 @@ describe('VEYLO Core Security, Identity & Privacy Test Suite', () => {
       .send({ identifier: victim.payload.email, password: victim.payload.password });
     expect(loginRes.status).toBe(401);
   });
+
+  it('9. Tracks unread message counts, clears them on read, and deep-links notifications', async () => {
+    const sender = await registerUser();
+    const recipient = await registerUser();
+
+    // Post + comment notification should deep-link to /posts/:postId
+    const postRes = await request(app)
+      .post('/api/v1/posts')
+      .set('Authorization', `Bearer ${recipient.token}`)
+      .send({ content: 'Deep link test post' });
+    expect(postRes.status).toBe(201);
+    const postId = postRes.body.data._id;
+
+    await request(app)
+      .post(`/api/v1/posts/${postId}/comments`)
+      .set('Authorization', `Bearer ${sender.token}`)
+      .send({ content: 'Nice post!' });
+
+    const notifRes = await request(app)
+      .get('/api/v1/notifications')
+      .set('Authorization', `Bearer ${recipient.token}`);
+    expect(notifRes.body.data.unreadCount).toBe(1);
+    expect(notifRes.body.data.items[0].link).toBe(`/posts/${postId}`);
+
+    // Messaging unread count + clear on reading conversation messages
+    const convoRes = await request(app)
+      .post('/api/v1/messaging/conversations')
+      .set('Authorization', `Bearer ${sender.token}`)
+      .send({ participantIds: [recipient.user.id], type: 'direct', isEncrypted: false });
+    const convoId = convoRes.body.data._id;
+
+    await request(app)
+      .post(`/api/v1/messaging/conversations/${convoId}/messages`)
+      .set('Authorization', `Bearer ${sender.token}`)
+      .send({ content: 'Hello unread indicator!', isEncrypted: false });
+
+    const unreadBefore = await request(app)
+      .get('/api/v1/messaging/unread-count')
+      .set('Authorization', `Bearer ${recipient.token}`);
+    expect(unreadBefore.body.data.totalUnread).toBe(1);
+
+    const convosBefore = await request(app)
+      .get('/api/v1/messaging/conversations')
+      .set('Authorization', `Bearer ${recipient.token}`);
+    expect(convosBefore.body.data[0].unreadCount).toBe(1);
+
+    // Recipient opens messages -> unread clears and readBy includes recipient
+    const msgsRes = await request(app)
+      .get(`/api/v1/messaging/conversations/${convoId}/messages`)
+      .set('Authorization', `Bearer ${recipient.token}`);
+    expect(msgsRes.status).toBe(200);
+    expect(msgsRes.body.data[0].readBy.map(String)).toContain(String(recipient.user.id));
+
+    const unreadAfter = await request(app)
+      .get('/api/v1/messaging/unread-count')
+      .set('Authorization', `Bearer ${recipient.token}`);
+    expect(unreadAfter.body.data.totalUnread).toBe(0);
+
+    // Message notification deep-links to /messages?conversation=:id
+    const notifAfterMsg = await request(app)
+      .get('/api/v1/notifications?category=message')
+      .set('Authorization', `Bearer ${recipient.token}`);
+    expect(notifAfterMsg.body.data.items[0].link).toBe(`/messages?conversation=${convoId}`);
+  });
 });

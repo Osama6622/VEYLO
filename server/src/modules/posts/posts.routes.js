@@ -150,13 +150,14 @@ router.post(
     if (repostOf) {
       const orig = await Post.findByIdAndUpdate(repostOf, { $inc: { 'stats.repostsCount': 1 } });
       if (orig && String(orig.author) !== String(req.user._id)) {
-        await Notification.create({
+        const notif = await Notification.create({
           recipient: orig.author,
           actor: req.user._id,
           type: 'repost',
           title: `${req.user.fullName} reposted your post`,
-          link: `/feed`,
+          link: `/posts/${repostOf}`,
         });
+        req.app.get('io')?.to(`user:${orig.author}`).emit('notification:new', notif);
       }
     }
 
@@ -215,7 +216,25 @@ router.get(
 
     await Post.findByIdAndUpdate(post._id, { $inc: { 'stats.viewsCount': 1 } });
 
-    res.json({ success: true, data: post });
+    let viewerReaction = null;
+    let viewerBookmarked = false;
+    if (req.user) {
+      const [reactionDoc, bookmarkDoc] = await Promise.all([
+        Reaction.findOne({ user: req.user._id, targetType: 'post', targetId: post._id }),
+        Bookmark.findOne({ user: req.user._id, post: post._id }),
+      ]);
+      viewerReaction = reactionDoc?.type || null;
+      viewerBookmarked = Boolean(bookmarkDoc);
+    }
+
+    res.json({
+      success: true,
+      data: {
+        ...post.toObject(),
+        viewerReaction,
+        viewerBookmarked,
+      },
+    });
   })
 );
 
@@ -301,13 +320,14 @@ router.post(
     await Post.findByIdAndUpdate(post._id, { $inc: { 'stats.likesCount': 1 } });
 
     if (String(post.author) !== String(req.user._id)) {
-      await Notification.create({
+      const notif = await Notification.create({
         recipient: post.author,
         actor: req.user._id,
         type: 'like',
         title: `${req.user.fullName} reacted (${type}) to your post`,
-        link: `/feed`,
+        link: `/posts/${post._id}`,
       });
+      req.app.get('io')?.to(`user:${post.author}`).emit('notification:new', notif);
     }
 
     res.json({ success: true, data: { reacted: true, type } });
@@ -358,14 +378,15 @@ router.post(
     }
 
     if (String(post.author) !== String(req.user._id)) {
-      await Notification.create({
+      const notif = await Notification.create({
         recipient: post.author,
         actor: req.user._id,
         type: parentComment ? 'reply' : 'comment',
         title: `${req.user.fullName} commented on your post`,
         body: content.slice(0, 120),
-        link: `/feed`,
+        link: `/posts/${post._id}`,
       });
+      req.app.get('io')?.to(`user:${post.author}`).emit('notification:new', notif);
     }
 
     const populated = await Comment.findById(comment._id).populate(

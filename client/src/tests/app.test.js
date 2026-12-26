@@ -1,13 +1,17 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { mount, flushPromises } from '@vue/test-utils';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
 import VeyloLogo from '@/components/common/VeyloLogo.vue';
+import AppShell from '@/components/layout/AppShell.vue';
 import PostComposer from '@/components/posts/PostComposer.vue';
 import LandingView from '@/views/public/LandingView.vue';
 import LoginView from '@/views/auth/LoginView.vue';
 import SettingsView from '@/views/settings/SettingsView.vue';
+import NotificationsView from '@/views/social/NotificationsView.vue';
+import MessagingView from '@/views/social/MessagingView.vue';
 import store from '@/store';
 import router from '@/router';
+import api from '@/services/api';
 import { messages, translateKey } from '@/plugins/i18n';
 
 function collectKeyPaths(obj, prefix = '') {
@@ -130,5 +134,125 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
     expect(settings.text()).toContain('إعدادات الحساب');
     expect(settings.text()).toContain('اللغة (EN/AR)');
     expect(settings.text()).toContain('البيانات وGDPR');
+  });
+
+  it('makes notifications clickable, marks read, navigates to link, and ignores delete click', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u1', fullName: 'Layla', username: 'layla', role: 'creator', isVerifiedHuman: true },
+      accessToken: 'tok_test',
+    });
+    const patchSpy = vi.spyOn(api, 'patch').mockResolvedValue({ data: { success: true } });
+    const deleteSpy = vi.spyOn(api, 'delete').mockResolvedValue({ data: { success: true } });
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        data: {
+          items: [
+            {
+              _id: 'n1',
+              type: 'comment',
+              title: 'Tariq commented on your post',
+              body: 'Great insight!',
+              link: '/posts/123',
+              isRead: false,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+          unreadCount: 1,
+        },
+      },
+    });
+    const pushSpy = vi.spyOn(router, 'push').mockResolvedValue();
+
+    const wrapper = mount(NotificationsView, {
+      global: { plugins: [store, router] },
+    });
+    await flushPromises();
+
+    // Clicking delete button must NOT navigate
+    await wrapper.find('.veylo-notif-item button').trigger('click');
+    expect(deleteSpy).toHaveBeenCalledWith('/notifications/n1');
+    expect(pushSpy).not.toHaveBeenCalled();
+
+    // Clicking the notification card marks it read and navigates to its link
+    await wrapper.find('.veylo-notif-item').trigger('click');
+    await flushPromises();
+    expect(patchSpy).toHaveBeenCalledWith('/notifications/n1/read');
+    expect(pushSpy).toHaveBeenCalledWith('/posts/123');
+    expect(store.state.notifications.unreadCount).toBe(0);
+
+    patchSpy.mockRestore();
+    deleteSpy.mockRestore();
+    getSpy.mockRestore();
+    pushSpy.mockRestore();
+    store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('shows unread message badge in AppShell and online/read indicators in MessagingView', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u1', fullName: 'Layla', username: 'layla', role: 'creator', isVerifiedHuman: true },
+      accessToken: 'tok_test',
+    });
+    store.commit('messaging/SET_CONVERSATIONS', [
+      {
+        _id: 'c1',
+        type: 'direct',
+        participants: [
+          { _id: 'u1', fullName: 'Layla', username: 'layla', isOnline: true },
+          { _id: 'u2', fullName: 'Tariq', username: 'tariq', isOnline: true, lastSeenAt: new Date().toISOString() },
+        ],
+        unreadCount: 3,
+        lastMessage: { content: 'Hey!', isEncrypted: false },
+      },
+    ]);
+
+    const shell = mount(AppShell, {
+      global: { plugins: [store, router] },
+    });
+    expect(shell.find('a[href="/messages"] .badge').text()).toBe('3');
+
+    const getSpy = vi.spyOn(api, 'get').mockImplementation((url) => {
+      if (url === '/messaging/conversations') {
+        return Promise.resolve({
+          data: {
+            data: [
+              {
+                _id: 'c1',
+                type: 'direct',
+                participants: [
+                  { _id: 'u1', fullName: 'Layla', username: 'layla', isOnline: true },
+                  { _id: 'u2', fullName: 'Tariq', username: 'tariq', isOnline: true, lastSeenAt: new Date().toISOString() },
+                ],
+                unreadCount: 2,
+                lastMessage: { content: 'Hi!', isEncrypted: false },
+              },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({
+        data: {
+          data: [
+            { _id: 'm1', sender: { _id: 'u1', fullName: 'Layla' }, content: 'Read msg', readBy: ['u1', 'u2'], createdAt: new Date().toISOString() },
+            { _id: 'm2', sender: { _id: 'u1', fullName: 'Layla' }, content: 'Sent msg', readBy: ['u1'], createdAt: new Date().toISOString() },
+          ],
+        },
+      });
+    });
+
+    const msgView = mount(MessagingView, {
+      global: { plugins: [store, router] },
+    });
+    await flushPromises();
+
+    expect(msgView.text()).toContain('Online');
+    expect(msgView.find('.bi-check2-all').exists()).toBe(true);
+    expect(msgView.find('.bi-check2').exists()).toBe(true);
+    expect(store.state.messaging.unreadTotal).toBe(0);
+
+    getSpy.mockRestore();
+    store.commit('messaging/CLEAR');
+    store.commit('auth/CLEAR_AUTH');
   });
 });

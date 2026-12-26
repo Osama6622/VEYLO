@@ -316,7 +316,7 @@ router.post(
       await User.findByIdAndUpdate(target._id, { $inc: { 'stats.followersCount': 1 } });
     }
 
-    await Notification.create({
+    const notif = await Notification.create({
       recipient: target._id,
       actor: req.user._id,
       type: 'follow',
@@ -326,6 +326,7 @@ router.post(
           : `${req.user.fullName} started following you`,
       link: `/profile/${req.user.username}`,
     });
+    req.app.get('io')?.to(`user:${target._id}`).emit('notification:new', notif);
 
     res.json({ success: true, data: { following: status === 'active', status } });
   })

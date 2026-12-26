@@ -378,15 +378,74 @@ export async function seedDatabase({ force = false } = {}) {
   convo.lastMessageAt = msg2.createdAt;
   await convo.save();
 
-  // Notifications & Sample Report
-  await Notification.create({
-    recipient: layla._id,
-    actor: tariq._id,
-    type: 'comment',
-    title: 'Tariq Al-Otaibi commented on your post',
-    body: 'Loved the Privacy-Preserving Human ID breakdown!',
-    link: '/feed',
+  // Second conversations with unread welcome messages so unread indicators appear immediately
+  const welcomeTariqConvo = await Conversation.create({
+    type: 'direct',
+    participants: [adminUser._id, tariq._id],
+    admins: [adminUser._id],
+    isEncrypted: false,
   });
+  const welcomeTariqMsg = await Message.create({
+    conversation: welcomeTariqConvo._id,
+    sender: adminUser._id,
+    content: 'Welcome to VEYLO, Tariq! Let us know if you have feedback on Knowledge Rooms.',
+    readBy: [adminUser._id],
+  });
+  welcomeTariqConvo.lastMessage = welcomeTariqMsg._id;
+  welcomeTariqConvo.lastMessageAt = welcomeTariqMsg.createdAt;
+  await welcomeTariqConvo.save();
+
+  const welcomeLaylaConvo = await Conversation.create({
+    type: 'direct',
+    participants: [adminUser._id, layla._id],
+    admins: [adminUser._id],
+    isEncrypted: false,
+  });
+  const welcomeLaylaMsg = await Message.create({
+    conversation: welcomeLaylaConvo._id,
+    sender: adminUser._id,
+    content: 'Welcome to VEYLO, Layla! Your Creator Studio is ready.',
+    readBy: [adminUser._id],
+  });
+  welcomeLaylaConvo.lastMessage = welcomeLaylaMsg._id;
+  welcomeLaylaConvo.lastMessageAt = welcomeLaylaMsg.createdAt;
+  await welcomeLaylaConvo.save();
+
+  // Notifications & Sample Report
+  await Notification.insertMany([
+    {
+      recipient: layla._id,
+      actor: tariq._id,
+      type: 'comment',
+      title: 'Tariq Al-Otaibi commented on your post',
+      body: 'Loved the Privacy-Preserving Human ID breakdown!',
+      link: `/posts/${createdPosts[0]._id}`,
+    },
+    {
+      recipient: layla._id,
+      actor: adminUser._id,
+      type: 'message',
+      title: 'New message from Amira Al-Mansoor',
+      body: 'Welcome to VEYLO, Layla! Your Creator Studio is ready.',
+      link: `/messages?conversation=${welcomeLaylaConvo._id}`,
+    },
+    {
+      recipient: tariq._id,
+      actor: layla._id,
+      type: 'comment',
+      title: 'Layla Hassan commented on your post',
+      body: 'Great thoughts on calm feeds and Human ID!',
+      link: `/posts/${createdPosts[1]._id}`,
+    },
+    {
+      recipient: tariq._id,
+      actor: adminUser._id,
+      type: 'message',
+      title: 'New message from Amira Al-Mansoor',
+      body: 'Welcome to VEYLO, Tariq! Let us know if you have feedback on Knowledge Rooms.',
+      link: `/messages?conversation=${welcomeTariqConvo._id}`,
+    },
+  ]);
   await Report.create({
     reporter: tariq._id,
     targetType: 'post',

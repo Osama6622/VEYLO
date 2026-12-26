@@ -42,6 +42,22 @@
           </button>
 
           <template v-if="isAuth">
+            <router-link
+              to="/messages"
+              class="btn btn-sm veylo-btn-ghost position-relative px-2"
+              :aria-label="t('messaging.unreadMessagesAria')"
+              :title="t('nav.messages')"
+            >
+              <i class="bi bi-chat-dots-fill"></i>
+              <span
+                v-if="unreadMessagesCount > 0"
+                class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                style="font-size: 0.65rem"
+              >
+                {{ unreadMessagesCount }}
+              </span>
+            </router-link>
+
             <router-link to="/notifications" class="btn btn-sm veylo-btn-ghost position-relative px-2" :aria-label="t('nav.notifications')">
               <i class="bi bi-bell-fill"></i>
               <span
@@ -91,9 +107,18 @@
         <aside class="col-lg-3 d-none d-lg-block">
           <div class="veylo-card p-3 position-sticky" style="top: 76px">
             <nav class="d-flex flex-column gap-1" :aria-label="t('nav.primaryNavAria')">
-              <router-link v-for="item in navItems" :key="item.to" :to="item.to" class="nav-link-veylo">
-                <i :class="item.icon"></i>
-                <span>{{ item.label }}</span>
+              <router-link v-for="item in navItems" :key="item.to" :to="item.to" class="nav-link-veylo justify-content-between">
+                <span class="d-flex align-items-center" style="gap: 0.7rem">
+                  <i :class="item.icon"></i>
+                  <span>{{ item.label }}</span>
+                </span>
+                <span
+                  v-if="item.badge > 0"
+                  class="badge rounded-pill bg-danger"
+                  style="font-size: 0.68rem"
+                >
+                  {{ item.badge }}
+                </span>
               </router-link>
 
               <hr class="my-2" style="border-color: var(--veylo-border)" />
@@ -164,13 +189,14 @@ const user = computed(() => store.state.auth.user);
 const theme = computed(() => store.state.ui.theme);
 const toast = computed(() => store.state.ui.toast);
 const unreadCount = computed(() => store.state.notifications.unreadCount);
+const unreadMessagesCount = computed(() => store.state.messaging.unreadTotal);
 
 const navItems = computed(() => [
   { to: '/feed', label: t('nav.feed'), icon: 'bi bi-house-door-fill' },
   { to: '/explore', label: t('nav.explore'), icon: 'bi bi-compass-fill' },
   { to: '/stories', label: t('nav.stories'), icon: 'bi bi-play-circle-fill' },
   { to: '/reels', label: t('nav.reels'), icon: 'bi bi-film' },
-  { to: '/messages', label: t('nav.messages'), icon: 'bi bi-chat-dots-fill' },
+  { to: '/messages', label: t('nav.messages'), icon: 'bi bi-chat-dots-fill', badge: unreadMessagesCount.value },
   { to: '/circles', label: t('nav.circles'), icon: 'bi bi-record-circle-fill' },
   { to: '/groups', label: t('nav.groups'), icon: 'bi bi-people-fill' },
   { to: '/knowledge', label: t('nav.knowledge'), icon: 'bi bi-mortarboard-fill' },
