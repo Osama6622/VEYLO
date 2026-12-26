@@ -1,5 +1,5 @@
 <template>
-  <article class="veylo-card p-3 mb-3">
+  <article v-if="!isDeletedLocal" class="veylo-card p-3 mb-3">
     <!-- Header -->
     <div class="d-flex justify-content-between align-items-start mb-2">
       <div class="d-flex align-items-center gap-2">
@@ -45,7 +45,7 @@
         <button class="btn btn-sm veylo-btn-ghost py-0 px-2" @click="translatePost" :title="t('feed.translate')">
           <i class="bi bi-translate"></i>
         </button>
-        <button v-if="isMine" class="btn btn-sm veylo-btn-ghost py-0 px-2 text-danger" @click="deleteMine" :title="t('common.delete')">
+        <button v-if="isMine" class="btn btn-sm veylo-btn-ghost py-0 px-2 text-danger" @click="showDeleteConfirm = true" :title="t('common.delete')">
           <i class="bi bi-trash"></i>
         </button>
       </div>
@@ -191,11 +191,59 @@
       </div>
     </div>
   </article>
+
+  <!-- Branded Delete Confirmation Modal -->
+  <Teleport to="body">
+    <div
+      v-if="showDeleteConfirm"
+      class="veylo-modal-backdrop position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+      style="background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); z-index: 1090"
+      role="dialog"
+      aria-modal="true"
+      @click.self="closeDeleteConfirm"
+    >
+      <div class="veylo-card p-4" style="max-width: 420px; width: 100%">
+        <div class="d-flex align-items-center gap-3 mb-3">
+          <div
+            class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+            style="width: 44px; height: 44px; background: rgba(239, 68, 68, 0.14); color: var(--veylo-danger)"
+          >
+            <i class="bi bi-trash3-fill fs-5"></i>
+          </div>
+          <h5 class="fw-bold mb-0">{{ t('post.deleteConfirmTitle') }}</h5>
+        </div>
+
+        <p class="small veylo-text-muted mb-4" style="line-height: 1.55">
+          {{ t('post.deleteConfirmBody') }}
+        </p>
+
+        <div class="d-flex justify-content-end gap-2">
+          <button
+            type="button"
+            class="btn btn-sm veylo-btn-ghost px-3"
+            :disabled="deleting"
+            @click="closeDeleteConfirm"
+          >
+            {{ t('common.cancel') }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-danger rounded-pill px-4 fw-semibold"
+            :disabled="deleting"
+            @click="confirmDelete"
+          >
+            {{ deleting ? t('post.deleting') : t('post.confirmDeleteBtn') }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useStore } from 'vuex';
+import { useRoute, useRouter } from 'vue-router';
 import api from '@/services/api';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
 import { useI18n } from '@/composables/useI18n';
@@ -204,8 +252,11 @@ const props = defineProps({
   post: { type: Object, required: true },
   defaultShowComments: { type: Boolean, default: false },
 });
+const emit = defineEmits(['deleted']);
 
 const store = useStore();
+const route = useRoute();
+const router = useRouter();
 const { lang, locale, t } = useI18n();
 
 const hideCounters = computed(() => store.getters['auth/hideEngagementCounters']);
@@ -227,6 +278,9 @@ const whyReasons = ref([]);
 const showContextForm = ref(false);
 const contextSummary = ref('');
 const contextSource = ref('');
+const showDeleteConfirm = ref(false);
+const deleting = ref(false);
+const isDeletedLocal = ref(false);
 
 const displayedText = computed(() =>
   showTranslated.value && translatedText.value ? translatedText.value : props.post.content
@@ -327,14 +381,46 @@ async function reportPost() {
   store.dispatch('ui/notify', { message: t('post.reportSubmittedToast'), variant: 'warning' });
 }
 
-async function deleteMine() {
-  await store.dispatch('feed/deletePost', props.post._id);
-  store.dispatch('ui/notify', { message: t('post.deletedToast'), variant: 'secondary' });
+function closeDeleteConfirm() {
+  if (deleting.value) return;
+  showDeleteConfirm.value = false;
+}
+
+function handleEscapeKey(e) {
+  if (e.key === 'Escape' && showDeleteConfirm.value && !deleting.value) {
+    showDeleteConfirm.value = false;
+  }
+}
+
+async function confirmDelete() {
+  deleting.value = true;
+  try {
+    await store.dispatch('feed/deletePost', props.post._id);
+    showDeleteConfirm.value = false;
+    isDeletedLocal.value = true;
+    emit('deleted', props.post._id);
+    store.dispatch('ui/notify', { message: t('post.deletedToast'), variant: 'secondary' });
+    if (route?.name === 'post-detail') {
+      router.push('/feed');
+    }
+  } catch (err) {
+    store.dispatch('ui/notify', {
+      message: err.response?.data?.error?.message || 'Failed to delete post',
+      variant: 'danger',
+    });
+  } finally {
+    deleting.value = false;
+  }
 }
 
 onMounted(() => {
   if (props.defaultShowComments) {
     toggleComments();
   }
+  window.addEventListener('keydown', handleEscapeKey);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleEscapeKey);
 });
 </script>

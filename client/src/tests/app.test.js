@@ -4,6 +4,7 @@ import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
 import VeyloLogo from '@/components/common/VeyloLogo.vue';
 import AppShell from '@/components/layout/AppShell.vue';
 import PostComposer from '@/components/posts/PostComposer.vue';
+import PostCard from '@/components/posts/PostCard.vue';
 import LandingView from '@/views/public/LandingView.vue';
 import LoginView from '@/views/auth/LoginView.vue';
 import SettingsView from '@/views/settings/SettingsView.vue';
@@ -253,6 +254,58 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
 
     getSpy.mockRestore();
     store.commit('messaging/CLEAR');
+    store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('shows a confirmation popup before deleting a post', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u_author', fullName: 'Tariq', username: 'tariq', role: 'verified', isVerifiedHuman: true },
+      accessToken: 'tok_test',
+    });
+    const deleteSpy = vi.spyOn(api, 'delete').mockResolvedValue({ data: { success: true } });
+
+    const wrapper = mount(PostCard, {
+      props: {
+        post: {
+          _id: 'p_del_1',
+          author: { _id: 'u_author', fullName: 'Tariq', username: 'tariq', isVerifiedHuman: true },
+          content: 'Post to confirm delete',
+          stats: { likesCount: 0, commentsCount: 0, repostsCount: 0 },
+          createdAt: new Date().toISOString(),
+        },
+      },
+      global: { plugins: [store, router] },
+    });
+
+    // Click trash icon -> popup opens, DELETE API is NOT called yet
+    await wrapper.find('button[title="Delete"]').trigger('click');
+    await flushPromises();
+    expect(deleteSpy).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Delete this post?');
+
+    // Cancel closes modal without deleting
+    const cancelBtn = Array.from(document.body.querySelectorAll('[role="dialog"] button')).find((b) =>
+      b.textContent.includes('Cancel')
+    );
+    cancelBtn.click();
+    await flushPromises();
+    expect(deleteSpy).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+
+    // Re-open and confirm deletion -> DELETE API called and post hidden
+    await wrapper.find('button[title="Delete"]').trigger('click');
+    await flushPromises();
+    const confirmBtn = Array.from(document.body.querySelectorAll('[role="dialog"] button')).find((b) =>
+      b.textContent.includes('Delete Post')
+    );
+    confirmBtn.click();
+    await flushPromises();
+
+    expect(deleteSpy).toHaveBeenCalledWith('/posts/p_del_1');
+    expect(wrapper.find('article').exists()).toBe(false);
+
+    deleteSpy.mockRestore();
     store.commit('auth/CLEAR_AUTH');
   });
 });

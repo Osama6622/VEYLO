@@ -157,6 +157,10 @@ export const messages = {
       reportedFromFeed: 'Reported from feed',
       backToFeed: 'Back to Feed',
       postNotFound: 'Post not found or unavailable.',
+      deleteConfirmTitle: 'Delete this post?',
+      deleteConfirmBody: 'This action cannot be undone. Your post and its media will be removed from feeds and profiles.',
+      deleting: 'Deleting...',
+      confirmDeleteBtn: 'Delete Post',
     },
     stories: {
       addStory: 'Add Story',
@@ -908,6 +912,10 @@ export const messages = {
       reportedFromFeed: 'تم الإبلاغ من الموجز',
       backToFeed: 'العودة إلى الرئيسية',
       postNotFound: 'المنشور غير موجود أو غير متاح.',
+      deleteConfirmTitle: 'حذف هذا المنشور؟',
+      deleteConfirmBody: 'لا يمكن التراجع عن هذا الإجراء. ستتم إزالة منشورك ووسائطه من الموجز والملفات الشخصية.',
+      deleting: 'جاري الحذف...',
+      confirmDeleteBtn: 'حذف المنشور',
     },
     stories: {
       addStory: 'إضافة قصة',
