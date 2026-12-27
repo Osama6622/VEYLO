@@ -8,23 +8,22 @@
     </div>
 
     <div class="veylo-card p-3 mb-4">
-      <h6 class="fw-bold mb-2">{{ t('stories.createStoryTitle') }}</h6>
-      <div class="row g-2">
+      <h6 class="fw-bold mb-3">{{ t('stories.createStoryTitle') }}</h6>
+      <div class="row g-3">
         <div class="col-md-5">
+          <MediaDropzone v-model="storyFile" accept="image/*,video/*" compact />
+        </div>
+        <div class="col-md-7 d-flex flex-column gap-2 justify-content-between">
           <input v-model="caption" class="form-control form-control-sm" :placeholder="t('stories.storyCaptionPlaceholder')" />
-        </div>
-        <div class="col-md-3">
-          <input v-model="mediaUrl" class="form-control form-control-sm" :placeholder="t('stories.imageUrlOptional')" />
-        </div>
-        <div class="col-md-2">
-          <select v-model="privacy" class="form-select form-select-sm">
-            <option value="public">{{ t('common.public') }}</option>
-            <option value="followers">{{ t('common.followers') }}</option>
-            <option value="close_friends">{{ t('common.closeFriends') }}</option>
-          </select>
-        </div>
-        <div class="col-md-2">
-          <button class="btn btn-sm veylo-btn-primary w-100" @click="createStory">{{ t('stories.shareStory') }}</button>
+          <input v-model="mediaUrl" class="form-control form-control-sm" :placeholder="t('stories.orPasteUrl')" />
+          <div class="d-flex gap-2">
+            <select v-model="privacy" class="form-select form-select-sm w-auto">
+              <option value="public">{{ t('common.public') }}</option>
+              <option value="followers">{{ t('common.followers') }}</option>
+              <option value="close_friends">{{ t('common.closeFriends') }}</option>
+            </select>
+            <button class="btn btn-sm veylo-btn-primary px-4 ms-auto" @click="createStory">{{ t('stories.shareStory') }}</button>
+          </div>
         </div>
       </div>
     </div>
@@ -36,7 +35,16 @@
             class="d-flex align-items-center justify-content-center text-white p-3 text-center flex-grow-1"
             :style="{ minHeight: '220px', background: s.mediaUrl ? '#000' : s.backgroundColor || '#4F46E5' }"
           >
-            <img v-if="s.mediaUrl" :src="s.mediaUrl" class="img-fluid rounded" style="max-height: 210px; object-fit: cover" />
+            <video
+              v-if="s.mediaKind === 'video' && s.mediaUrl"
+              :src="s.mediaUrl"
+              controls
+              muted
+              playsinline
+              class="w-100 rounded"
+              style="max-height: 210px"
+            ></video>
+            <img v-else-if="s.mediaUrl" :src="s.mediaUrl" class="img-fluid rounded" style="max-height: 210px; object-fit: cover" />
             <div v-else class="fw-bold">{{ s.caption }}</div>
           </div>
           <div class="p-2 d-flex justify-content-between align-items-center small">
@@ -54,6 +62,7 @@ import { ref, onMounted } from 'vue';
 import { useStore } from 'vuex';
 import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
+import MediaDropzone from '@/components/common/MediaDropzone.vue';
 import { useI18n } from '@/composables/useI18n';
 
 const store = useStore();
@@ -61,6 +70,7 @@ const { t } = useI18n();
 const stories = ref([]);
 const caption = ref('');
 const mediaUrl = ref('');
+const storyFile = ref(null);
 const privacy = ref('public');
 
 async function load() {
@@ -69,16 +79,26 @@ async function load() {
 }
 
 async function createStory() {
-  if (!caption.value.trim() && !mediaUrl.value.trim()) return;
-  const { data } = await api.post('/stories', {
-    caption: caption.value,
-    mediaUrl: mediaUrl.value,
-    mediaKind: mediaUrl.value ? 'image' : 'text',
-    privacy: privacy.value,
-  });
+  if (!caption.value.trim() && !mediaUrl.value.trim() && !storyFile.value) return;
+  let payload;
+  if (storyFile.value) {
+    payload = new FormData();
+    payload.append('file', storyFile.value);
+    payload.append('caption', caption.value);
+    payload.append('privacy', privacy.value);
+  } else {
+    payload = {
+      caption: caption.value,
+      mediaUrl: mediaUrl.value,
+      mediaKind: mediaUrl.value ? 'image' : 'text',
+      privacy: privacy.value,
+    };
+  }
+  const { data } = await api.post('/stories', payload);
   stories.value.unshift(data.data);
   caption.value = '';
   mediaUrl.value = '';
+  storyFile.value = null;
   store.dispatch('ui/notify', { message: t('stories.storyPublishedToast'), variant: 'success' });
 }
 

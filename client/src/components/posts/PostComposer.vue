@@ -39,10 +39,10 @@
           </button>
         </div>
 
-        <!-- Optional Image URL / File -->
-        <div v-if="showMedia" class="mb-2 d-flex gap-2">
+        <!-- Optional Image URL / Drag & Drop Upload -->
+        <div v-if="showMedia" class="mb-2 d-flex flex-column gap-2">
+          <MediaDropzone v-model="selectedFile" accept="image/*,video/*" compact />
           <input v-model="mediaUrl" class="form-control form-control-sm" :placeholder="t('composer.mediaUrlPlaceholder')" />
-          <input type="file" ref="fileInput" class="form-control form-control-sm" accept="image/*,video/*" @change="onFile" />
         </div>
 
         <!-- Audience, Type & Submit -->
@@ -95,6 +95,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { useStore } from 'vuex';
 import api from '@/services/api';
+import MediaDropzone from '@/components/common/MediaDropzone.vue';
 import { useI18n } from '@/composables/useI18n';
 
 const props = defineProps({
@@ -129,10 +130,6 @@ onMounted(async () => {
     // ignore
   }
 });
-
-function onFile(e) {
-  selectedFile.value = e.target.files?.[0] || null;
-}
 
 async function submitPost() {
   if (!content.value.trim() && !pollQuestion.value.trim() && !mediaUrl.value.trim() && !selectedFile.value) return;

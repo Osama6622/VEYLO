@@ -11,11 +11,18 @@
     </div>
 
     <div v-if="showUpload" class="veylo-card p-3 mb-4">
-      <div class="row g-2">
-        <div class="col-md-4"><input v-model="form.videoUrl" class="form-control form-control-sm" :placeholder="t('reels.videoUrlPlaceholder')" /></div>
-        <div class="col-md-4"><input v-model="form.caption" class="form-control form-control-sm" :placeholder="t('reels.captionHashtagsPlaceholder')" /></div>
-        <div class="col-md-2"><input v-model="form.audioTitle" class="form-control form-control-sm" :placeholder="t('reels.audioTrackPlaceholder')" /></div>
-        <div class="col-md-2"><button class="btn btn-sm veylo-btn-primary w-100" @click="createReel">{{ t('feed.publish') }}</button></div>
+      <div class="row g-3">
+        <div class="col-md-5">
+          <MediaDropzone v-model="reelFile" accept="video/*" compact />
+        </div>
+        <div class="col-md-7 d-flex flex-column gap-2 justify-content-between">
+          <input v-model="form.videoUrl" class="form-control form-control-sm" :placeholder="t('reels.orPasteVideoUrl')" />
+          <input v-model="form.caption" class="form-control form-control-sm" :placeholder="t('reels.captionHashtagsPlaceholder')" />
+          <div class="d-flex gap-2">
+            <input v-model="form.audioTitle" class="form-control form-control-sm" :placeholder="t('reels.audioTrackPlaceholder')" />
+            <button class="btn btn-sm veylo-btn-primary px-4 text-nowrap" @click="createReel">{{ t('feed.publish') }}</button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -44,12 +51,14 @@ import { ref, reactive, onMounted } from 'vue';
 import { useStore } from 'vuex';
 import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
+import MediaDropzone from '@/components/common/MediaDropzone.vue';
 import { useI18n } from '@/composables/useI18n';
 
 const store = useStore();
 const { t } = useI18n();
 const reels = ref([]);
 const showUpload = ref(false);
+const reelFile = ref(null);
 const form = reactive({ videoUrl: '', caption: '', audioTitle: 'Original Audio' });
 
 async function load() {
@@ -58,11 +67,21 @@ async function load() {
 }
 
 async function createReel() {
-  if (!form.videoUrl.trim()) return;
-  const { data } = await api.post('/reels', form);
+  if (!form.videoUrl.trim() && !reelFile.value) return;
+  let payload;
+  if (reelFile.value) {
+    payload = new FormData();
+    payload.append('video', reelFile.value);
+    payload.append('caption', form.caption);
+    payload.append('audioTitle', form.audioTitle);
+  } else {
+    payload = { ...form };
+  }
+  const { data } = await api.post('/reels', payload);
   reels.value.unshift(data.data);
   form.videoUrl = '';
   form.caption = '';
+  reelFile.value = null;
   showUpload.value = false;
   store.dispatch('ui/notify', { message: t('reels.reelQueuedToast'), variant: 'success' });
 }

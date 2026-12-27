@@ -49,7 +49,16 @@
             background: activeStory.mediaUrl ? '#000' : activeStory.backgroundColor || '#4F46E5',
           }"
         >
-          <img v-if="activeStory.mediaUrl" :src="activeStory.mediaUrl" class="img-fluid rounded" style="max-height: 360px" />
+          <video
+            v-if="activeStory.mediaKind === 'video' && activeStory.mediaUrl"
+            :src="activeStory.mediaUrl"
+            controls
+            autoplay
+            playsinline
+            class="w-100 rounded"
+            style="max-height: 360px"
+          ></video>
+          <img v-else-if="activeStory.mediaUrl" :src="activeStory.mediaUrl" class="img-fluid rounded" style="max-height: 360px" />
           <h5 v-else class="fw-bold">{{ activeStory.caption }}</h5>
         </div>
         <div v-if="activeStory.mediaUrl && activeStory.caption" class="p-3 small">{{ activeStory.caption }}</div>

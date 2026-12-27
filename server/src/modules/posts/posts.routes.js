@@ -249,17 +249,36 @@ router.patch(
       throw new ApiError(403, 'You can only edit your own posts', 'FORBIDDEN');
     }
 
-    if (req.body.content !== undefined && req.body.content !== post.content) {
-      post.editHistory.push({ previousContent: post.content, editedAt: new Date() });
-      post.content = req.body.content;
+    const contentChanged = req.body.content !== undefined && req.body.content !== post.content;
+    const titleChanged = req.body.articleTitle !== undefined && req.body.articleTitle !== post.articleTitle;
+
+    if (contentChanged || titleChanged) {
+      const previousSnapshot = post.articleTitle
+        ? `[${post.articleTitle}]\n${post.content}`
+        : post.content;
+      post.editHistory.push({ previousContent: previousSnapshot, editedAt: new Date() });
+      if (contentChanged) post.content = req.body.content;
+      if (titleChanged) post.articleTitle = req.body.articleTitle;
       post.hashtags = extractHashtags(`${post.articleTitle} ${post.content}`);
+      post.language = detectLanguage(post.content || post.articleTitle);
       post.isEdited = true;
     }
     if (req.body.visibility) post.visibility = req.body.visibility;
     if (req.body.replyRestriction) post.replyRestriction = req.body.replyRestriction;
     await post.save();
 
-    res.json({ success: true, data: post });
+    const populated = await Post.findById(post._id)
+      .populate('author', 'fullName username avatarUrl isVerifiedHuman role')
+      .populate('media')
+      .populate('circle', 'name color')
+      .populate('group', 'name slug')
+      .populate('contextNotes.author', 'fullName username isVerifiedHuman')
+      .populate({
+        path: 'repostOf',
+        populate: { path: 'author', select: 'fullName username avatarUrl isVerifiedHuman' },
+      });
+
+    res.json({ success: true, data: populated });
   })
 );
 
@@ -342,7 +361,22 @@ router.get(
     const comments = await Comment.find({ post: req.params.postId, isDeleted: false })
       .sort({ createdAt: 1 })
       .populate('author', 'fullName username avatarUrl isVerifiedHuman role');
-    res.json({ success: true, data: comments });
+
+    const likedSet = new Set();
+    if (req.user && comments.length > 0) {
+      const likes = await Reaction.find({
+        user: req.user._id,
+        targetType: 'comment',
+        targetId: { $in: comments.map((c) => c._id) },
+      }).select('targetId');
+      likes.forEach((l) => likedSet.add(String(l.targetId)));
+    }
+
+    const enriched = comments.map((c) => ({
+      ...c.toObject(),
+      viewerLiked: likedSet.has(String(c._id)),
+    }));
+    res.json({ success: true, data: enriched });
   })
 );
 
@@ -363,25 +397,37 @@ router.post(
     const content = String(req.body?.content || '').trim();
     if (!content) throw new ApiError(400, 'Comment text is required', 'EMPTY_COMMENT');
 
-    const parentComment = req.body?.parentComment || null;
+    const parentCommentId = req.body?.parentComment || null;
+    let parentDoc = null;
+    if (parentCommentId) {
+      parentDoc = await Comment.findOne({
+        _id: parentCommentId,
+        post: post._id,
+        isDeleted: false,
+      });
+      if (!parentDoc) {
+        throw new ApiError(404, 'Parent comment not found', 'COMMENT_NOT_FOUND');
+      }
+    }
+
     const comment = await Comment.create({
       post: post._id,
       author: req.user._id,
-      parentComment,
+      parentComment: parentDoc ? parentDoc._id : null,
       content,
       language: detectLanguage(content),
     });
 
     await Post.findByIdAndUpdate(post._id, { $inc: { 'stats.commentsCount': 1 } });
-    if (parentComment) {
-      await Comment.findByIdAndUpdate(parentComment, { $inc: { repliesCount: 1 } });
+    if (parentDoc) {
+      await Comment.findByIdAndUpdate(parentDoc._id, { $inc: { repliesCount: 1 } });
     }
 
     if (String(post.author) !== String(req.user._id)) {
       const notif = await Notification.create({
         recipient: post.author,
         actor: req.user._id,
-        type: parentComment ? 'reply' : 'comment',
+        type: parentDoc ? 'reply' : 'comment',
         title: `${req.user.fullName} commented on your post`,
         body: content.slice(0, 120),
         link: `/posts/${post._id}`,
@@ -389,11 +435,96 @@ router.post(
       req.app.get('io')?.to(`user:${post.author}`).emit('notification:new', notif);
     }
 
+    if (
+      parentDoc &&
+      String(parentDoc.author) !== String(req.user._id) &&
+      String(parentDoc.author) !== String(post.author)
+    ) {
+      const replyNotif = await Notification.create({
+        recipient: parentDoc.author,
+        actor: req.user._id,
+        type: 'reply',
+        title: `${req.user.fullName} replied to your comment`,
+        body: content.slice(0, 120),
+        link: `/posts/${post._id}`,
+      });
+      req.app.get('io')?.to(`user:${parentDoc.author}`).emit('notification:new', replyNotif);
+    }
+
     const populated = await Comment.findById(comment._id).populate(
       'author',
       'fullName username avatarUrl isVerifiedHuman role'
     );
-    res.status(201).json({ success: true, data: populated });
+    res.status(201).json({
+      success: true,
+      data: { ...populated.toObject(), viewerLiked: false },
+    });
+  })
+);
+
+// POST /api/v1/posts/comments/:commentId/like
+router.post(
+  '/comments/:commentId/like',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const comment = await Comment.findOne({ _id: req.params.commentId, isDeleted: false });
+    if (!comment) throw new ApiError(404, 'Comment not found', 'COMMENT_NOT_FOUND');
+
+    const existing = await Reaction.findOne({
+      user: req.user._id,
+      targetType: 'comment',
+      targetId: comment._id,
+    });
+
+    if (existing) {
+      await existing.deleteOne();
+      comment.likesCount = Math.max(0, (comment.likesCount || 0) - 1);
+      await comment.save();
+      return res.json({ success: true, data: { liked: false, likesCount: comment.likesCount } });
+    }
+
+    await Reaction.create({
+      user: req.user._id,
+      targetType: 'comment',
+      targetId: comment._id,
+      type: 'like',
+    });
+    comment.likesCount = (comment.likesCount || 0) + 1;
+    await comment.save();
+    res.json({ success: true, data: { liked: true, likesCount: comment.likesCount } });
+  })
+);
+
+// DELETE /api/v1/posts/comments/:commentId
+router.delete(
+  '/comments/:commentId',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const comment = await Comment.findOne({ _id: req.params.commentId, isDeleted: false });
+    if (!comment) throw new ApiError(404, 'Comment not found', 'COMMENT_NOT_FOUND');
+
+    const post = await Post.findById(comment.post);
+    const isCommentAuthor = String(comment.author) === String(req.user._id);
+    const isPostAuthor = post && String(post.author) === String(req.user._id);
+    const isMod = ['admin', 'moderator'].includes(req.user.role);
+    if (!isCommentAuthor && !isPostAuthor && !isMod) {
+      throw new ApiError(403, 'Not authorized to delete this comment', 'FORBIDDEN');
+    }
+
+    comment.isDeleted = true;
+    await comment.save();
+
+    if (post && (post.stats?.commentsCount || 0) > 0) {
+      await Post.findByIdAndUpdate(post._id, { $inc: { 'stats.commentsCount': -1 } });
+    }
+    if (comment.parentComment) {
+      await Comment.findOneAndUpdate(
+        { _id: comment.parentComment, repliesCount: { $gt: 0 } },
+        { $inc: { repliesCount: -1 } }
+      );
+    }
+
+    res.json({ success: true });
   })
 );
 

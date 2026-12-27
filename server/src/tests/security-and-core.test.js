@@ -435,4 +435,79 @@ describe('VEYLO Core Security, Identity & Privacy Test Suite', () => {
     expect(editRes.body.data.isEdited).toBe(true);
     expect(editRes.body.data.content).toBe('searchable_phase2_edited');
   });
+
+  it('12. Records post editHistory, switches multi-reactions accurately, and supports nested comment replies, likes, and deletion', async () => {
+    const author = await registerUser();
+    const reader = await registerUser();
+
+    // Create post
+    const postRes = await request(app)
+      .post('/api/v1/posts')
+      .set('Authorization', `Bearer ${author.token}`)
+      .send({ content: 'Original Phase 3 post text' });
+    expect(postRes.status).toBe(201);
+    const postId = postRes.body.data._id;
+
+    // Edit post -> preserves editHistory snapshot
+    const editRes = await request(app)
+      .patch(`/api/v1/posts/${postId}`)
+      .set('Authorization', `Bearer ${author.token}`)
+      .send({ content: 'Updated Phase 3 post text' });
+    expect(editRes.status).toBe(200);
+    expect(editRes.body.data.isEdited).toBe(true);
+    expect(editRes.body.data.content).toBe('Updated Phase 3 post text');
+    expect(editRes.body.data.editHistory.length).toBe(1);
+    expect(editRes.body.data.editHistory[0].previousContent).toBe('Original Phase 3 post text');
+
+    // Multi-reaction switching keeps likesCount accurate
+    const r1 = await request(app)
+      .post(`/api/v1/posts/${postId}/react`)
+      .set('Authorization', `Bearer ${reader.token}`)
+      .send({ type: 'like' });
+    expect(r1.body.data).toEqual({ reacted: true, type: 'like' });
+
+    const r2 = await request(app)
+      .post(`/api/v1/posts/${postId}/react`)
+      .set('Authorization', `Bearer ${reader.token}`)
+      .send({ type: 'insightful' });
+    expect(r2.body.data).toEqual({ reacted: true, type: 'insightful' });
+
+    const postAfterSwitch = await request(app)
+      .get(`/api/v1/posts/${postId}`)
+      .set('Authorization', `Bearer ${reader.token}`);
+    expect(postAfterSwitch.body.data.stats.likesCount).toBe(1);
+    expect(postAfterSwitch.body.data.viewerReaction).toBe('insightful');
+
+    // Nested comment reply, like, and delete
+    const c1 = await request(app)
+      .post(`/api/v1/posts/${postId}/comments`)
+      .set('Authorization', `Bearer ${reader.token}`)
+      .send({ content: 'Top-level comment' });
+    expect(c1.status).toBe(201);
+
+    const c2 = await request(app)
+      .post(`/api/v1/posts/${postId}/comments`)
+      .set('Authorization', `Bearer ${author.token}`)
+      .send({ content: 'Nested threaded reply', parentComment: c1.body.data._id });
+    expect(c2.status).toBe(201);
+    expect(String(c2.body.data.parentComment)).toBe(String(c1.body.data._id));
+
+    const likeCommentRes = await request(app)
+      .post(`/api/v1/posts/comments/${c1.body.data._id}/like`)
+      .set('Authorization', `Bearer ${author.token}`);
+    expect(likeCommentRes.status).toBe(200);
+    expect(likeCommentRes.body.data).toEqual({ liked: true, likesCount: 1 });
+
+    const listRes = await request(app)
+      .get(`/api/v1/posts/${postId}/comments`)
+      .set('Authorization', `Bearer ${author.token}`);
+    const parentInList = listRes.body.data.find((x) => x._id === c1.body.data._id);
+    expect(parentInList.viewerLiked).toBe(true);
+    expect(parentInList.repliesCount).toBe(1);
+
+    const delReply = await request(app)
+      .delete(`/api/v1/posts/comments/${c2.body.data._id}`)
+      .set('Authorization', `Bearer ${author.token}`);
+    expect(delReply.status).toBe(200);
+  });
 });

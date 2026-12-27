@@ -28,12 +28,21 @@
               {{ post.sponsorLabel || t('common.sponsored') }}
             </span>
           </div>
-          <div class="small veylo-text-muted">
-            @{{ post.author?.username }} ·
+          <div class="small veylo-text-muted d-flex align-items-center flex-wrap gap-1">
+            <span>@{{ post.author?.username }} ·</span>
             <router-link :to="`/posts/${post._id}`" class="veylo-text-muted text-decoration-none">
               {{ formatTime(post.createdAt) }}
             </router-link>
-            <span v-if="post.isEdited">· {{ t('common.edited') }}</span>
+            <button
+              v-if="localIsEdited"
+              type="button"
+              class="btn btn-link btn-sm p-0 veylo-text-muted text-decoration-underline"
+              style="font-size: inherit"
+              :title="t('post.viewEditHistory')"
+              @click="showHistoryModal = true"
+            >
+              · {{ t('common.edited') }}
+            </button>
           </div>
         </div>
       </div>
@@ -44,6 +53,9 @@
         </button>
         <button class="btn btn-sm veylo-btn-ghost py-0 px-2" @click="translatePost" :title="t('feed.translate')">
           <i class="bi bi-translate"></i>
+        </button>
+        <button v-if="isMine" class="btn btn-sm veylo-btn-ghost py-0 px-2" @click="openEditModal" :title="t('common.edit')">
+          <i class="bi bi-pencil"></i>
         </button>
         <button v-if="isMine" class="btn btn-sm veylo-btn-ghost py-0 px-2 text-danger" @click="showDeleteConfirm = true" :title="t('common.delete')">
           <i class="bi bi-trash"></i>
@@ -60,7 +72,7 @@
     </div>
 
     <!-- Article Title -->
-    <h5 v-if="post.articleTitle" class="fw-bold mb-2">{{ post.articleTitle }}</h5>
+    <h5 v-if="localArticleTitle" class="fw-bold mb-2">{{ localArticleTitle }}</h5>
 
     <!-- Body Content -->
     <p class="mb-2" style="white-space: pre-wrap; line-height: 1.55">{{ displayedText }}</p>
@@ -125,14 +137,52 @@
     <!-- Action Bar -->
     <div class="d-flex flex-wrap align-items-center justify-content-between pt-2 border-top gap-2" style="border-color: var(--veylo-border) !important">
       <div class="d-flex align-items-center gap-2">
-        <button
-          class="btn btn-sm veylo-btn-ghost d-inline-flex align-items-center gap-1"
-          :class="{ 'text-primary border-primary': reacted }"
-          @click="toggleReact"
+        <!-- 5-Reaction Picker -->
+        <div
+          class="position-relative d-inline-flex align-items-center"
+          @mouseenter="showReactionPicker = true"
+          @mouseleave="showReactionPicker = false"
         >
-          <i :class="reacted ? 'bi bi-heart-fill text-danger' : 'bi bi-heart'"></i>
-          <span v-if="!hideCounters">{{ likesCount }}</span>
-        </button>
+          <div class="btn-group btn-group-sm" role="group">
+            <button
+              type="button"
+              class="btn btn-sm veylo-btn-ghost d-inline-flex align-items-center gap-1"
+              :class="{ 'text-primary border-primary': Boolean(viewerReaction) }"
+              @click="setReaction(viewerReaction || 'like')"
+            >
+              <i :class="activeReactionMeta.iconClass"></i>
+              <span v-if="viewerReaction" class="small">{{ t(activeReactionMeta.labelKey) }}</span>
+              <span v-if="!hideCounters">{{ likesCount }}</span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm veylo-btn-ghost px-1 veylo-reaction-trigger"
+              :title="t('post.chooseReaction')"
+              @click.stop="showReactionPicker = !showReactionPicker"
+            >
+              <i class="bi bi-chevron-up" style="font-size: 0.65rem"></i>
+            </button>
+          </div>
+
+          <div
+            v-if="showReactionPicker"
+            class="veylo-reaction-picker veylo-card position-absolute bottom-100 start-0 mb-1 px-2 py-1 d-flex align-items-center gap-1 shadow"
+            style="z-index: 1050"
+          >
+            <button
+              v-for="r in REACTION_TYPES"
+              :key="r.id"
+              type="button"
+              class="btn btn-sm border-0 p-1 px-2 rounded-pill veylo-reaction-option"
+              :class="{ 'bg-primary-subtle': viewerReaction === r.id }"
+              :title="t(r.labelKey)"
+              :data-reaction="r.id"
+              @click.stop="setReaction(r.id)"
+            >
+              <i :class="reactionIconClass(r.id)"></i>
+            </button>
+          </div>
+        </div>
 
         <button class="btn btn-sm veylo-btn-ghost d-inline-flex align-items-center gap-1" @click="toggleComments">
           <i class="bi bi-chat"></i>
@@ -171,9 +221,23 @@
       <button class="btn btn-sm veylo-btn-primary" @click="submitContext">{{ t('post.submitContext') }}</button>
     </div>
 
-    <!-- Comments Drawer -->
+    <!-- Threaded Comments Drawer -->
     <div v-if="showComments" class="mt-3 pt-2 border-top" style="border-color: var(--veylo-border) !important">
-      <div class="d-flex gap-2 mb-2">
+      <div
+        v-if="replyToComment"
+        class="d-flex align-items-center justify-content-between small px-2 py-1 rounded mb-2"
+        style="background: var(--veylo-surface-2)"
+      >
+        <span>
+          <i class="bi bi-reply text-primary me-1"></i>
+          {{ t('post.replyingToComment', { username: replyToComment.author?.username || '' }) }}
+        </span>
+        <button type="button" class="btn btn-sm p-0 border-0 bg-transparent" @click="replyToComment = null">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+
+      <div class="d-flex gap-2 mb-3">
         <input
           v-model="newComment"
           class="form-control form-control-sm"
@@ -182,15 +246,204 @@
         />
         <button class="btn btn-sm veylo-btn-primary" @click="submitComment">{{ t('common.reply') }}</button>
       </div>
-      <div v-for="c in comments" :key="c._id" class="p-2 rounded mb-1 small" style="background: var(--veylo-surface-2)">
-        <div class="fw-semibold">
-          {{ c.author?.fullName }}
-          <span class="veylo-text-muted fw-normal">@{{ c.author?.username }}</span>
+
+      <div v-for="c in topLevelComments" :key="c._id" class="mb-2">
+        <!-- Parent Comment -->
+        <div class="p-2 rounded small" style="background: var(--veylo-surface-2)">
+          <div class="d-flex align-items-start gap-2">
+            <img
+              :src="c.author?.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${c.author?.username}`"
+              class="veylo-avatar flex-shrink-0"
+              style="width: 28px; height: 28px"
+              :alt="c.author?.fullName"
+            />
+            <div class="flex-grow-1">
+              <div class="d-flex align-items-center flex-wrap gap-1">
+                <span class="fw-semibold">{{ c.author?.fullName }}</span>
+                <HumanIdBadge :verified="c.author?.isVerifiedHuman" compact />
+                <span class="veylo-text-muted">@{{ c.author?.username }}</span>
+              </div>
+              <div class="mt-1">{{ c.content }}</div>
+              <div class="d-flex align-items-center gap-3 mt-1 veylo-text-muted">
+                <button
+                  type="button"
+                  class="btn btn-sm p-0 border-0 bg-transparent d-inline-flex align-items-center gap-1"
+                  :class="c.viewerLiked ? 'text-danger' : 'veylo-text-muted'"
+                  @click="likeComment(c)"
+                >
+                  <i :class="c.viewerLiked ? 'bi bi-heart-fill' : 'bi bi-heart'"></i>
+                  <span v-if="!hideCounters">{{ c.likesCount || 0 }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm p-0 border-0 bg-transparent veylo-text-muted"
+                  @click="replyToComment = c"
+                >
+                  <i class="bi bi-reply me-1"></i>{{ t('common.reply') }}
+                </button>
+                <button
+                  v-if="canDeleteComment(c)"
+                  type="button"
+                  class="btn btn-sm p-0 border-0 bg-transparent text-danger"
+                  :title="t('post.deleteCommentTitle')"
+                  @click="deleteComment(c)"
+                >
+                  <i class="bi bi-trash"></i>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
-        <div>{{ c.content }}</div>
+
+        <!-- Nested Replies -->
+        <div
+          v-for="r in repliesFor(c._id)"
+          :key="r._id"
+          class="p-2 rounded small mt-1"
+          style="margin-inline-start: 1.75rem; background: var(--veylo-surface-2); border-inline-start: 2px solid var(--veylo-primary)"
+        >
+          <div class="d-flex align-items-start gap-2">
+            <img
+              :src="r.author?.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${r.author?.username}`"
+              class="veylo-avatar flex-shrink-0"
+              style="width: 24px; height: 24px"
+              :alt="r.author?.fullName"
+            />
+            <div class="flex-grow-1">
+              <div class="d-flex align-items-center flex-wrap gap-1">
+                <span class="fw-semibold">{{ r.author?.fullName }}</span>
+                <HumanIdBadge :verified="r.author?.isVerifiedHuman" compact />
+                <span class="veylo-text-muted">@{{ r.author?.username }}</span>
+              </div>
+              <div class="mt-1">{{ r.content }}</div>
+              <div class="d-flex align-items-center gap-3 mt-1 veylo-text-muted">
+                <button
+                  type="button"
+                  class="btn btn-sm p-0 border-0 bg-transparent d-inline-flex align-items-center gap-1"
+                  :class="r.viewerLiked ? 'text-danger' : 'veylo-text-muted'"
+                  @click="likeComment(r)"
+                >
+                  <i :class="r.viewerLiked ? 'bi bi-heart-fill' : 'bi bi-heart'"></i>
+                  <span v-if="!hideCounters">{{ r.likesCount || 0 }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm p-0 border-0 bg-transparent veylo-text-muted"
+                  @click="replyToComment = c"
+                >
+                  <i class="bi bi-reply me-1"></i>{{ t('common.reply') }}
+                </button>
+                <button
+                  v-if="canDeleteComment(r)"
+                  type="button"
+                  class="btn btn-sm p-0 border-0 bg-transparent text-danger"
+                  :title="t('post.deleteCommentTitle')"
+                  @click="deleteComment(r)"
+                >
+                  <i class="bi bi-trash"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </article>
+
+  <!-- Edit Post Modal -->
+  <Teleport to="body">
+    <div
+      v-if="showEditModal"
+      class="veylo-modal-backdrop position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+      style="background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); z-index: 1090"
+      role="dialog"
+      aria-modal="true"
+      @click.self="closeEditModal"
+    >
+      <div class="veylo-card p-4" style="max-width: 520px; width: 100%">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h5 class="fw-bold mb-0">{{ t('post.editPostTitle') }}</h5>
+          <button type="button" class="btn btn-sm veylo-btn-ghost" @click="closeEditModal">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
+        <input
+          v-if="post.type === 'article'"
+          v-model="editForm.articleTitle"
+          type="text"
+          class="form-control mb-2 fw-bold"
+          :placeholder="t('composer.articleHeadline')"
+        />
+        <textarea
+          v-model="editForm.content"
+          rows="4"
+          class="form-control mb-3"
+        ></textarea>
+
+        <div class="d-flex justify-content-between align-items-center gap-2">
+          <select v-model="editForm.visibility" class="form-select form-select-sm w-auto">
+            <option value="public">🌍 {{ t('common.public') }}</option>
+            <option value="followers">👥 {{ t('common.followers') }}</option>
+            <option value="friends">💜 {{ t('common.friends') }}</option>
+            <option value="private">🔒 {{ t('common.onlyMe') }}</option>
+          </select>
+
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm veylo-btn-ghost px-3" @click="closeEditModal">
+              {{ t('common.cancel') }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm veylo-btn-primary px-4"
+              :disabled="savingEdit"
+              @click="saveEdit"
+            >
+              {{ savingEdit ? t('common.saving') : t('post.saveEditBtn') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+
+  <!-- Edit History Modal (Context Before Sharing) -->
+  <Teleport to="body">
+    <div
+      v-if="showHistoryModal"
+      class="veylo-modal-backdrop position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+      style="background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); z-index: 1090"
+      role="dialog"
+      aria-modal="true"
+      @click.self="showHistoryModal = false"
+    >
+      <div class="veylo-card p-4" style="max-width: 520px; width: 100%; max-height: 80vh; overflow-y: auto">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h5 class="fw-bold mb-0">{{ t('post.editHistoryTitle') }}</h5>
+          <button type="button" class="btn btn-sm veylo-btn-ghost" @click="showHistoryModal = false">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
+        <div class="p-3 rounded mb-2" style="background: rgba(79, 70, 229, 0.1); border-inline-start: 3px solid var(--veylo-primary)">
+          <div class="small fw-bold text-primary mb-1">{{ t('post.currentVersion') }}</div>
+          <div style="white-space: pre-wrap">{{ localContent }}</div>
+        </div>
+
+        <div
+          v-for="(h, idx) in reversedHistory"
+          :key="idx"
+          class="p-3 rounded mb-2"
+          style="background: var(--veylo-surface-2)"
+        >
+          <div class="small veylo-text-muted mb-1">
+            {{ t('post.previousVersionAt', { date: formatTime(h.editedAt) }) }}
+          </div>
+          <div style="white-space: pre-wrap">{{ h.previousContent }}</div>
+        </div>
+      </div>
+    </div>
+  </Teleport>
 
   <!-- Branded Delete Confirmation Modal -->
   <Teleport to="body">
@@ -241,18 +494,19 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useStore } from 'vuex';
 import { useRoute, useRouter } from 'vue-router';
 import api from '@/services/api';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
+import { REACTION_TYPES } from '@/constants';
 import { useI18n } from '@/composables/useI18n';
 
 const props = defineProps({
   post: { type: Object, required: true },
   defaultShowComments: { type: Boolean, default: false },
 });
-const emit = defineEmits(['deleted']);
+const emit = defineEmits(['deleted', 'updated']);
 
 const store = useStore();
 const route = useRoute();
@@ -260,9 +514,30 @@ const router = useRouter();
 const { lang, locale, t } = useI18n();
 
 const hideCounters = computed(() => store.getters['auth/hideEngagementCounters']);
-const isMine = computed(() => String(store.state.auth.user?.id) === String(props.post.author?._id));
+const currentUserId = computed(() => String(store.state.auth.user?.id || ''));
+const isMine = computed(() => currentUserId.value === String(props.post.author?._id));
+const isMod = computed(() => ['admin', 'moderator'].includes(store.state.auth.user?.role));
 
-const reacted = ref(Boolean(props.post.viewerReaction));
+// Local reactive mirrors so edits update cleanly without mutating props
+const localContent = ref(props.post.content || '');
+const localArticleTitle = ref(props.post.articleTitle || '');
+const localVisibility = ref(props.post.visibility || 'public');
+const localIsEdited = ref(Boolean(props.post.isEdited));
+const localEditHistory = ref([...(props.post.editHistory || [])]);
+
+watch(
+  () => props.post,
+  (next) => {
+    localContent.value = next.content || '';
+    localArticleTitle.value = next.articleTitle || '';
+    localVisibility.value = next.visibility || 'public';
+    localIsEdited.value = Boolean(next.isEdited);
+    localEditHistory.value = [...(next.editHistory || [])];
+  }
+);
+
+const viewerReaction = ref(props.post.viewerReaction || null);
+const showReactionPicker = ref(false);
 const likesCount = ref(props.post.stats?.likesCount || 0);
 const commentsCount = ref(props.post.stats?.commentsCount || 0);
 const bookmarked = ref(Boolean(props.post.viewerBookmarked));
@@ -270,6 +545,7 @@ const bookmarked = ref(Boolean(props.post.viewerBookmarked));
 const showComments = ref(false);
 const comments = ref([]);
 const newComment = ref('');
+const replyToComment = ref(null);
 
 const translatedText = ref('');
 const showTranslated = ref(false);
@@ -278,39 +554,112 @@ const whyReasons = ref([]);
 const showContextForm = ref(false);
 const contextSummary = ref('');
 const contextSource = ref('');
+
+const showEditModal = ref(false);
+const savingEdit = ref(false);
+const editForm = reactive({
+  articleTitle: '',
+  content: '',
+  visibility: 'public',
+});
+const showHistoryModal = ref(false);
+
 const showDeleteConfirm = ref(false);
 const deleting = ref(false);
 const isDeletedLocal = ref(false);
 
 const displayedText = computed(() =>
-  showTranslated.value && translatedText.value ? translatedText.value : props.post.content
+  showTranslated.value && translatedText.value ? translatedText.value : localContent.value
 );
+
+const reversedHistory = computed(() => [...localEditHistory.value].reverse());
+
+const topLevelComments = computed(() =>
+  comments.value.filter((c) => !c.parentComment)
+);
+
+function repliesFor(parentId) {
+  return comments.value.filter((c) => String(c.parentComment) === String(parentId));
+}
+
+function canDeleteComment(c) {
+  return (
+    currentUserId.value === String(c.author?._id || c.author) ||
+    isMine.value ||
+    isMod.value
+  );
+}
+
+function reactionIconClass(id) {
+  if (id === 'like') return 'bi bi-hand-thumbs-up-fill text-primary';
+  if (id === 'love') return 'bi bi-heart-fill text-danger';
+  if (id === 'insightful') return 'bi bi-lightbulb-fill text-warning';
+  if (id === 'celebrate') return 'bi bi-award-fill text-success';
+  if (id === 'support') return 'bi bi-shield-check text-info';
+  return 'bi bi-heart';
+}
+
+const activeReactionMeta = computed(() => {
+  if (!viewerReaction.value) {
+    return { iconClass: 'bi bi-heart', labelKey: 'reactions.like' };
+  }
+  const found = REACTION_TYPES.find((r) => r.id === viewerReaction.value) || REACTION_TYPES[0];
+  return {
+    iconClass: reactionIconClass(found.id),
+    labelKey: found.labelKey,
+  };
+});
 
 function formatTime(iso) {
   if (!iso) return '';
   return new Date(iso).toLocaleDateString(locale.value, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-async function toggleReact() {
-  const { data } = await api.post(`/posts/${props.post._id}/react`, { type: 'like' });
-  reacted.value = data.data.reacted;
-  likesCount.value += data.data.reacted ? 1 : -1;
+async function setReaction(type) {
+  const prev = viewerReaction.value;
+  showReactionPicker.value = false;
+  const { data } = await api.post(`/posts/${props.post._id}/react`, { type });
+  const nextReacted = Boolean(data.data.reacted);
+  viewerReaction.value = nextReacted ? data.data.type : null;
+  if (!prev && nextReacted) {
+    likesCount.value += 1;
+  } else if (prev && !nextReacted) {
+    likesCount.value = Math.max(0, likesCount.value - 1);
+  }
 }
 
 async function toggleComments() {
   showComments.value = !showComments.value;
   if (showComments.value && comments.value.length === 0) {
     const { data } = await api.get(`/posts/${props.post._id}/comments`);
-    comments.value = data.data;
+    comments.value = data.data || [];
   }
 }
 
 async function submitComment() {
   if (!newComment.value.trim()) return;
-  const { data } = await api.post(`/posts/${props.post._id}/comments`, { content: newComment.value });
+  const { data } = await api.post(`/posts/${props.post._id}/comments`, {
+    content: newComment.value,
+    parentComment: replyToComment.value?._id || null,
+  });
   comments.value.push(data.data);
   commentsCount.value += 1;
   newComment.value = '';
+  replyToComment.value = null;
+}
+
+async function likeComment(c) {
+  const { data } = await api.post(`/posts/comments/${c._id}/like`);
+  c.viewerLiked = Boolean(data.data.liked);
+  c.likesCount = data.data.likesCount;
+}
+
+async function deleteComment(c) {
+  await api.delete(`/posts/comments/${c._id}`);
+  comments.value = comments.value.filter(
+    (item) => String(item._id) !== String(c._id) && String(item.parentComment) !== String(c._id)
+  );
+  commentsCount.value = Math.max(0, commentsCount.value - 1);
 }
 
 async function repost() {
@@ -381,14 +730,60 @@ async function reportPost() {
   store.dispatch('ui/notify', { message: t('post.reportSubmittedToast'), variant: 'warning' });
 }
 
+function openEditModal() {
+  editForm.articleTitle = localArticleTitle.value;
+  editForm.content = localContent.value;
+  editForm.visibility = localVisibility.value;
+  showEditModal.value = true;
+}
+
+function closeEditModal() {
+  if (savingEdit.value) return;
+  showEditModal.value = false;
+}
+
+async function saveEdit() {
+  if (!editForm.content.trim()) return;
+  savingEdit.value = true;
+  try {
+    const { data } = await api.patch(`/posts/${props.post._id}`, {
+      articleTitle: editForm.articleTitle,
+      content: editForm.content,
+      visibility: editForm.visibility,
+    });
+    const updated = data.data;
+    localContent.value = updated.content || '';
+    localArticleTitle.value = updated.articleTitle || '';
+    localVisibility.value = updated.visibility || localVisibility.value;
+    localIsEdited.value = Boolean(updated.isEdited);
+    localEditHistory.value = [...(updated.editHistory || [])];
+    store.commit('feed/UPDATE_POST', updated);
+    emit('updated', updated);
+    showEditModal.value = false;
+    store.dispatch('ui/notify', { message: t('post.postUpdatedToast'), variant: 'success' });
+  } catch (err) {
+    store.dispatch('ui/notify', {
+      message: err.response?.data?.error?.message || 'Failed to update post',
+      variant: 'danger',
+    });
+  } finally {
+    savingEdit.value = false;
+  }
+}
+
 function closeDeleteConfirm() {
   if (deleting.value) return;
   showDeleteConfirm.value = false;
 }
 
 function handleEscapeKey(e) {
-  if (e.key === 'Escape' && showDeleteConfirm.value && !deleting.value) {
+  if (e.key !== 'Escape') return;
+  if (showDeleteConfirm.value && !deleting.value) {
     showDeleteConfirm.value = false;
+  } else if (showEditModal.value && !savingEdit.value) {
+    showEditModal.value = false;
+  } else if (showHistoryModal.value) {
+    showHistoryModal.value = false;
   }
 }
 
@@ -424,3 +819,12 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleEscapeKey);
 });
 </script>
+
+<style scoped>
+.veylo-reaction-option {
+  transition: transform 0.12s ease;
+}
+.veylo-reaction-option:hover {
+  transform: scale(1.22);
+}
+</style>

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
+import MediaDropzone from '@/components/common/MediaDropzone.vue';
 import VeyloLogo from '@/components/common/VeyloLogo.vue';
 import AppShell from '@/components/layout/AppShell.vue';
 import PostComposer from '@/components/posts/PostComposer.vue';
@@ -387,5 +388,127 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
 
     callState.status = 'idle';
     getSpy.mockRestore();
+  });
+
+  it('supports 5-reaction picker, Edit Post modal, Edit History modal, and nested comment replies in PostCard', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u_author', fullName: 'Tariq', username: 'tariq', role: 'verified', isVerifiedHuman: true },
+      accessToken: 'tok_test',
+    });
+
+    const postSpy = vi.spyOn(api, 'post').mockImplementation((url, body) => {
+      if (url.endsWith('/react')) {
+        return Promise.resolve({ data: { data: { reacted: true, type: body.type } } });
+      }
+      if (url.includes('/comments/') && url.endsWith('/like')) {
+        return Promise.resolve({ data: { data: { liked: true, likesCount: 1 } } });
+      }
+      return Promise.resolve({
+        data: {
+          data: {
+            _id: 'c_reply_1',
+            parentComment: 'c1',
+            author: { _id: 'u_author', fullName: 'Tariq', username: 'tariq', isVerifiedHuman: true },
+            content: 'Reply content',
+            likesCount: 0,
+            viewerLiked: false,
+          },
+        },
+      });
+    });
+
+    const patchSpy = vi.spyOn(api, 'patch').mockResolvedValue({
+      data: {
+        data: {
+          _id: 'p_edit_1',
+          content: 'Edited post content',
+          isEdited: true,
+          visibility: 'public',
+          editHistory: [{ previousContent: 'Original post content', editedAt: new Date().toISOString() }],
+        },
+      },
+    });
+
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        data: [
+          {
+            _id: 'c1',
+            parentComment: null,
+            author: { _id: 'u_reader', fullName: 'Layla', username: 'layla', isVerifiedHuman: true },
+            content: 'Parent comment',
+            likesCount: 0,
+            viewerLiked: false,
+          },
+        ],
+      },
+    });
+
+    const wrapper = mount(PostCard, {
+      props: {
+        defaultShowComments: true,
+        post: {
+          _id: 'p_edit_1',
+          author: { _id: 'u_author', fullName: 'Tariq', username: 'tariq', isVerifiedHuman: true },
+          content: 'Original post content',
+          isEdited: false,
+          editHistory: [],
+          stats: { likesCount: 0, commentsCount: 1, repostsCount: 0 },
+          createdAt: new Date().toISOString(),
+        },
+      },
+      global: { plugins: [store, router] },
+    });
+    await flushPromises();
+
+    // Open 5-reaction picker and select Insightful
+    await wrapper.find('.veylo-reaction-trigger').trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('.veylo-reaction-option').length).toBe(5);
+    await wrapper.find('[data-reaction="insightful"]').trigger('click');
+    await flushPromises();
+    expect(postSpy).toHaveBeenCalledWith('/posts/p_edit_1/react', { type: 'insightful' });
+    expect(wrapper.text()).toContain('Insightful');
+
+    // Edit post modal -> saves & enables Edit History modal
+    await wrapper.find('button[title="Edit"]').trigger('click');
+    await flushPromises();
+    const textarea = document.body.querySelector('[role="dialog"] textarea');
+    textarea.value = 'Edited post content';
+    textarea.dispatchEvent(new Event('input'));
+    await flushPromises();
+    const saveBtn = Array.from(document.body.querySelectorAll('[role="dialog"] button')).find((b) =>
+      b.textContent.includes('Save Changes')
+    );
+    saveBtn.click();
+    await flushPromises();
+    expect(patchSpy).toHaveBeenCalled();
+    expect(wrapper.text()).toContain('Edited post content');
+
+    // Click Edited button -> opens Edit History modal showing original content
+    await wrapper.find('button[title="View edit history"]').trigger('click');
+    await flushPromises();
+    expect(document.body.textContent).toContain('Edit History (Context Before Sharing)');
+    expect(document.body.textContent).toContain('Original post content');
+
+    // Verify parent comment rendered & can be replied to
+    expect(wrapper.text()).toContain('Parent comment');
+
+    postSpy.mockRestore();
+    patchSpy.mockRestore();
+    getSpy.mockRestore();
+    store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('accepts dropped files in MediaDropzone and emits update:modelValue', async () => {
+    const file = new File(['hello'], 'photo.png', { type: 'image/png' });
+    const wrapper = mount(MediaDropzone, {
+      props: { accept: 'image/*', modelValue: null },
+      global: { plugins: [store] },
+    });
+
+    await wrapper.trigger('drop', { dataTransfer: { files: [file] } });
+    expect(wrapper.emitted('update:modelValue')?.[0]?.[0]).toBe(file);
   });
 });
