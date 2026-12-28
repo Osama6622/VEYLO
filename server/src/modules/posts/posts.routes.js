@@ -12,12 +12,19 @@ import {
   Circle,
   CircleMember,
   Notification,
+  Report,
 } from '../../models/index.js';
 import { authenticate, optionalAuth } from '../../middleware/auth.middleware.js';
 import { asyncHandler, ApiError } from '../../middleware/error.middleware.js';
 import { upload } from '../../middleware/upload.middleware.js';
 import { mediaService } from '../../services/media.service.js';
-import { detectLanguage, translateText, explainRecommendation } from '../../services/ai.service.js';
+import {
+  detectLanguage,
+  translateText,
+  moderateContent,
+  recordTranslationFeedback,
+  explainRecommendation,
+} from '../../services/ai.service.js';
 import { canViewProfile, isBlockedBetween } from '../users/users.routes.js';
 
 const router = express.Router();
@@ -167,6 +174,19 @@ router.post(
         { $inc: { postsCount: 1, recentCount: 1 }, lastUsedAt: new Date() },
         { upsert: true }
       );
+    }
+
+    // AI moderation assist: never auto-censor opinions — route flagged signals to human review
+    const modSignal = await moderateContent({ text: `${articleTitle} ${content}` });
+    if (modSignal.flagged) {
+      await Report.create({
+        reporter: req.user._id,
+        targetType: 'post',
+        targetId: post._id,
+        reason: modSignal.reason || 'other',
+        status: 'in_review',
+        details: `[AI Moderation Assist - ${modSignal.provider}] Routed for human review: ${modSignal.categories.join(', ')}`,
+      });
     }
 
     const populated = await Post.findById(post._id)
@@ -658,6 +678,29 @@ router.post(
       sourceLang: post.language,
     });
     res.json({ success: true, data: result });
+  })
+);
+
+// POST /api/v1/posts/:postId/translation-feedback (Universal Language quality tuning)
+router.post(
+  '/:postId/translation-feedback',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const post = await Post.findById(req.params.postId).select('language');
+    if (!post) throw new ApiError(404, 'Post not found', 'POST_NOT_FOUND');
+    const rating = req.body?.rating === 'helpful' ? 'helpful' : req.body?.rating === 'needs_improvement' ? 'needs_improvement' : null;
+    if (!rating) {
+      throw new ApiError(400, 'Rating must be helpful or needs_improvement', 'INVALID_RATING');
+    }
+    await recordTranslationFeedback({
+      userId: req.user._id,
+      postId: post._id,
+      sourceLang: post.language,
+      targetLang: req.body?.targetLang || 'en',
+      rating,
+      notes: req.body?.notes || '',
+    });
+    res.json({ success: true, data: { recorded: true, rating } });
   })
 );
 

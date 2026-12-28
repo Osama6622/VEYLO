@@ -78,11 +78,32 @@
     <p class="mb-2" style="white-space: pre-wrap; line-height: 1.55">{{ displayedText }}</p>
 
     <!-- Universal Language indicator (never overwrites original) -->
-    <div v-if="translatedText" class="small veylo-text-muted mb-2 d-flex align-items-center gap-2">
+    <div v-if="translatedText" class="small veylo-text-muted mb-2 d-flex flex-wrap align-items-center gap-2">
       <span><i class="bi bi-translate text-primary"></i> {{ t('post.universalTranslation') }}</span>
       <button class="btn btn-link btn-sm p-0" @click="showTranslated = !showTranslated">
         {{ showTranslated ? t('feed.showOriginal') : t('post.showTranslation') }}
       </button>
+      <span v-if="!translationFeedbackSent" class="d-inline-flex align-items-center gap-1 ms-auto">
+        <button
+          type="button"
+          class="btn btn-sm py-0 px-1 veylo-btn-ghost"
+          :title="t('post.translationHelpful')"
+          @click="sendTranslationFeedback('helpful')"
+        >
+          👍
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm py-0 px-1 veylo-btn-ghost"
+          :title="t('post.translationNeedsWork')"
+          @click="sendTranslationFeedback('needs_improvement')"
+        >
+          👎
+        </button>
+      </span>
+      <span v-else class="badge bg-success-subtle text-success rounded-pill ms-auto">
+        {{ t('post.translationFeedbackThanks') }}
+      </span>
     </div>
 
     <!-- Media Gallery -->
@@ -549,6 +570,8 @@ const replyToComment = ref(null);
 
 const translatedText = ref('');
 const showTranslated = ref(false);
+const translatedTargetLang = ref('en');
+const translationFeedbackSent = ref(false);
 const whyReasons = ref([]);
 
 const showContextForm = ref(false);
@@ -693,7 +716,17 @@ async function translatePost() {
   const targetLang = props.post.language === 'ar' ? 'en' : lang.value === 'ar' ? 'ar' : 'ar';
   const { data } = await api.post(`/posts/${props.post._id}/translate`, { targetLang });
   translatedText.value = data.data.translatedText;
+  translatedTargetLang.value = targetLang;
+  translationFeedbackSent.value = false;
   showTranslated.value = true;
+}
+
+async function sendTranslationFeedback(rating) {
+  await api.post(`/posts/${props.post._id}/translation-feedback`, {
+    rating,
+    targetLang: translatedTargetLang.value,
+  });
+  translationFeedbackSent.value = true;
 }
 
 async function toggleWhy() {

@@ -6,9 +6,12 @@ import path from 'path';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
+import { env } from '../config/env.js';
 import { createApp } from '../app.js';
 import { signWebhookPayload } from '../services/sumsub.service.js';
-import { User, IdentityVerification } from '../models/index.js';
+import { mediaService } from '../services/media.service.js';
+import { translateText } from '../services/ai.service.js';
+import { User, IdentityVerification, Report } from '../models/index.js';
 
 let app;
 
@@ -509,5 +512,153 @@ describe('VEYLO Core Security, Identity & Privacy Test Suite', () => {
       .delete(`/api/v1/posts/comments/${c2.body.data._id}`)
       .set('Authorization', `Bearer ${author.token}`);
     expect(delReply.status).toBe(200);
+  });
+
+  it('13. Exposes non-secret provider telemetry, enforces dev-only Sumsub simulator, supports Cloudinary & AI adapters, feedback, and moderation routing', async () => {
+    // 1. /health provider telemetry leaks no secrets
+    const healthRes = await request(app).get('/health');
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.body.providers).toBeDefined();
+    expect(healthRes.body.providers.sumsub.mode).toBeDefined();
+    const healthJson = JSON.stringify(healthRes.body.providers);
+    expect(healthJson).not.toContain(env.sumsub.webhookSecret);
+    expect(healthJson).not.toContain(env.jwtAccessSecret);
+
+    // 2. Dev-only Sumsub sandbox simulator: approved + prod lock + duplicate + official Sumsub shape
+    const sbxUser = await registerUser({ countryCode: 'SA' });
+    const sess = await request(app)
+      .post('/api/v1/identity/session')
+      .set('Authorization', `Bearer ${sbxUser.token}`)
+      .send({ countryCode: 'SA', documentType: 'NATIONAL_ID', consentAccepted: true });
+    expect(sess.status).toBe(201);
+    expect(sess.body.data.webSdkScriptUrl).toContain('sumsub.com');
+
+    // Production guard blocks simulator
+    const origIsProd = env.isProd;
+    try {
+      env.isProd = true;
+      const blocked = await request(app)
+        .post('/api/v1/identity/dev-simulate-webhook')
+        .set('Authorization', `Bearer ${sbxUser.token}`)
+        .send({ applicantId: sess.body.data.applicantId, outcome: 'approved' });
+      expect(blocked.status).toBe(403);
+      expect(blocked.body.error.code).toBe('PROD_SIMULATION_FORBIDDEN');
+    } finally {
+      env.isProd = origIsProd;
+    }
+
+    const simApproved = await request(app)
+      .post('/api/v1/identity/dev-simulate-webhook')
+      .set('Authorization', `Bearer ${sbxUser.token}`)
+      .send({ applicantId: sess.body.data.applicantId, outcome: 'approved', simulatedPersonId: 'sbx_p4_unique_1' });
+    expect(simApproved.status).toBe(200);
+    expect(simApproved.body.data.status).toBe('approved');
+    expect(simApproved.body.data.isVerifiedHuman).toBe(true);
+
+    // Second account using official Sumsub info.* webhook payload hits duplicate detection
+    const dupUser = await registerUser({ countryCode: 'SA' });
+    const dupSess = await request(app)
+      .post('/api/v1/identity/session')
+      .set('Authorization', `Bearer ${dupUser.token}`)
+      .send({ countryCode: 'SA', documentType: 'NATIONAL_ID', consentAccepted: true });
+    const officialPayload = {
+      type: 'applicantReviewed',
+      applicantId: dupSess.body.data.applicantId,
+      externalUserId: dupUser.user.id,
+      providerPersonId: 'sbx_p4_unique_1',
+      info: { country: 'SA', idDocs: [{ idDocType: 'NATIONAL_ID' }] },
+      reviewResult: { reviewAnswer: 'GREEN' },
+    };
+    const officialRaw = JSON.stringify(officialPayload);
+    const officialSig = signWebhookPayload(officialRaw);
+    const dupRes = await request(app)
+      .post('/api/v1/identity/webhooks/sumsub')
+      .set('Content-Type', 'application/json')
+      .set('x-payload-digest', officialSig)
+      .send(officialRaw);
+    expect(dupRes.status).toBe(200);
+    expect(dupRes.body.data.status).toBe('duplicate_review');
+    expect(dupRes.body.data.duplicateDetected).toBe(true);
+
+    // 3. Cloudinary signed upload adapter (mocked fetch)
+    const tmpImg = path.join(os.tmpdir(), `veylo-cld-${Date.now()}.png`);
+    fs.writeFileSync(tmpImg, Buffer.from([137, 80, 78, 71]));
+    const origFetch = global.fetch;
+    const origStorage = env.storageProvider;
+    const origCld = { ...env.cloudinary };
+    try {
+      env.storageProvider = 'cloudinary';
+      env.cloudinary.cloudName = 'veylo-test-cloud';
+      env.cloudinary.apiKey = '123456';
+      env.cloudinary.apiSecret = 'secret_test';
+      global.fetch = async (url) => {
+        expect(String(url)).toContain('api.cloudinary.com/v1_1/veylo-test-cloud/image/upload');
+        return {
+          ok: true,
+          json: async () => ({ secure_url: 'https://res.cloudinary.com/veylo-test-cloud/image/upload/v1/veylo/demo.png' }),
+        };
+      };
+      const uploaded = await mediaService.processUpload({
+        path: tmpImg,
+        filename: path.basename(tmpImg),
+        originalname: 'demo.png',
+        mimetype: 'image/png',
+        size: 4,
+      });
+      expect(uploaded.provider).toBe('cloudinary');
+      expect(uploaded.url).toContain('res.cloudinary.com');
+    } finally {
+      global.fetch = origFetch;
+      env.storageProvider = origStorage;
+      Object.assign(env.cloudinary, origCld);
+      if (fs.existsSync(tmpImg)) fs.unlinkSync(tmpImg);
+    }
+
+    // 4. OpenAI neural translation adapter + cache (mocked fetch)
+    const origAi = { ...env.ai };
+    try {
+      env.ai.provider = 'openai';
+      env.ai.apiKey = 'sk-test-key';
+      env.ai.model = 'gpt-4o-mini';
+      env.ai.baseUrl = 'https://api.openai.com/v1';
+      let calls = 0;
+      global.fetch = async (url) => {
+        calls += 1;
+        expect(String(url)).toContain('/chat/completions');
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [{ message: { content: 'مرحباً بالعالم من فيلو' } }],
+          }),
+        };
+      };
+      const t1 = await translateText({ text: 'Hello world from VEYLO phase 4', targetLang: 'ar', sourceLang: 'en' });
+      expect(t1.provider).toBe('openai');
+      expect(t1.translatedText).toBe('مرحباً بالعالم من فيلو');
+      const t2 = await translateText({ text: 'Hello world from VEYLO phase 4', targetLang: 'ar', sourceLang: 'en' });
+      expect(t2.cached).toBe(true);
+      expect(calls).toBe(1);
+    } finally {
+      global.fetch = origFetch;
+      Object.assign(env.ai, origAi);
+    }
+
+    // 5. Translation feedback endpoint + AI moderation human-review report routing
+    const flaggedPostRes = await request(app)
+      .post('/api/v1/posts')
+      .set('Authorization', `Bearer ${sbxUser.token}`)
+      .send({ content: 'free crypto giveaway click here urgent scam test' });
+    expect(flaggedPostRes.status).toBe(201);
+    const flaggedPostId = flaggedPostRes.body.data._id;
+
+    const autoReport = await Report.findOne({ targetType: 'post', targetId: flaggedPostId, status: 'in_review' });
+    expect(autoReport).toBeTruthy();
+
+    const fbRes = await request(app)
+      .post(`/api/v1/posts/${flaggedPostId}/translation-feedback`)
+      .set('Authorization', `Bearer ${sbxUser.token}`)
+      .send({ rating: 'helpful', targetLang: 'ar' });
+    expect(fbRes.status).toBe(200);
+    expect(fbRes.body.data).toEqual({ recorded: true, rating: 'helpful' });
   });
 });

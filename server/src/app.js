@@ -6,7 +6,7 @@ import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { env } from './config/env.js';
+import { env, getProvidersStatus } from './config/env.js';
 import { getDatabaseHealth } from './config/database.js';
 import { getRedisHealth } from './config/redis.js';
 import { getFeatureFlags } from './config/featureFlags.js';
@@ -92,6 +92,7 @@ export function createApp() {
       database: getDatabaseHealth(),
       redis: getRedisHealth(),
       features: getFeatureFlags(),
+      providers: getProvidersStatus(),
     });
   });
 

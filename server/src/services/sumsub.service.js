@@ -79,6 +79,8 @@ export function signWebhookPayload(payloadObj) {
   return crypto.createHmac('sha256', env.sumsub.webhookSecret).update(raw).digest('hex');
 }
 
+const SUMSUB_WEBSDK_SCRIPT_URL = 'https://static.sumsub.com/idensic/static/sns-websdk-builder.js';
+
 /**
  * Creates a Sumsub applicant verification session.
  * Uses live Sumsub API when credentials are configured, or a sandbox session token for local dev.
@@ -115,6 +117,7 @@ export async function createVerificationSession({ userId, countryCode, levelName
       mode: 'live',
       applicantId: data.userId || externalUserId,
       sdkToken: data.token,
+      webSdkScriptUrl: SUMSUB_WEBSDK_SCRIPT_URL,
       levelName: level,
       countrySpec: spec,
       expiresAt: new Date(Date.now() + 30 * 60 * 1000),
@@ -129,6 +132,7 @@ export async function createVerificationSession({ userId, countryCode, levelName
     mode: 'sandbox',
     applicantId,
     sdkToken,
+    webSdkScriptUrl: SUMSUB_WEBSDK_SCRIPT_URL,
     levelName: level,
     countrySpec: spec,
     expiresAt: new Date(Date.now() + 30 * 60 * 1000),

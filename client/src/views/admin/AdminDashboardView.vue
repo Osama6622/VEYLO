@@ -30,8 +30,54 @@
           </div>
         </div>
       </div>
-      <div v-if="overview?.health" class="veylo-card p-3 small">
+      <div v-if="overview?.health" class="veylo-card p-3 small mb-3">
         <strong>{{ t('admin.serviceHealth') }}</strong> DB = <code>{{ overview.health.database.status }}</code> · Redis = <code>{{ overview.health.redis.status }}</code> · Uptime = <code>{{ overview.health.uptimeSeconds }}s</code>
+      </div>
+
+      <div v-if="overview?.providers" class="veylo-card p-3">
+        <h6 class="fw-bold mb-3">{{ t('admin.providersTitle') }}</h6>
+        <div class="row g-2 small">
+          <div class="col-12 col-md-6 col-xl-4">
+            <div class="p-2 px-3 rounded-3 d-flex justify-content-between align-items-center" style="background: var(--veylo-surface-2)">
+              <span>{{ t('admin.providerSumsub') }}</span>
+              <span class="badge rounded-pill" :class="overview.providers.sumsub.configured ? 'bg-success' : 'bg-warning-subtle text-warning-emphasis'">
+                {{ overview.providers.sumsub.configured ? t('admin.modeLive') : t('admin.modeSandbox') }}
+              </span>
+            </div>
+          </div>
+          <div class="col-12 col-md-6 col-xl-4">
+            <div class="p-2 px-3 rounded-3 d-flex justify-content-between align-items-center" style="background: var(--veylo-surface-2)">
+              <span>{{ t('admin.providerStorage') }} ({{ overview.providers.storage.provider }})</span>
+              <span class="badge rounded-pill" :class="overview.providers.storage.configured ? 'bg-success' : 'bg-secondary-subtle text-secondary'">
+                {{ overview.providers.storage.configured ? t('admin.modeLive') : overview.providers.storage.mode }}
+              </span>
+            </div>
+          </div>
+          <div class="col-12 col-md-6 col-xl-4">
+            <div class="p-2 px-3 rounded-3 d-flex justify-content-between align-items-center" style="background: var(--veylo-surface-2)">
+              <span>{{ t('admin.providerAi') }} ({{ overview.providers.ai.provider }})</span>
+              <span class="badge rounded-pill" :class="overview.providers.ai.configured ? 'bg-success' : 'bg-secondary-subtle text-secondary'">
+                {{ overview.providers.ai.configured ? t('admin.modeLive') : overview.providers.ai.mode }}
+              </span>
+            </div>
+          </div>
+          <div class="col-12 col-md-6 col-xl-4">
+            <div class="p-2 px-3 rounded-3 d-flex justify-content-between align-items-center" style="background: var(--veylo-surface-2)">
+              <span>{{ t('admin.providerDelivery') }}</span>
+              <span class="badge bg-primary-subtle text-primary rounded-pill">
+                {{ overview.providers.delivery.email }} / {{ overview.providers.delivery.sms }} / {{ overview.providers.delivery.push }}
+              </span>
+            </div>
+          </div>
+          <div class="col-12 col-md-6 col-xl-4">
+            <div class="p-2 px-3 rounded-3 d-flex justify-content-between align-items-center" style="background: var(--veylo-surface-2)">
+              <span>{{ t('admin.providerPayments') }} ({{ overview.providers.payments.provider }})</span>
+              <span class="badge rounded-pill" :class="overview.providers.payments.enabled ? 'bg-success' : 'bg-secondary-subtle text-secondary'">
+                {{ overview.providers.payments.enabled ? t('admin.modeLive') : t('admin.modeSandbox') }}
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 

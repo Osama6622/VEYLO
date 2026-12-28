@@ -19,6 +19,7 @@ import { asyncHandler, ApiError } from '../../middleware/error.middleware.js';
 import { getFeatureFlags, setFeatureFlag } from '../../config/featureFlags.js';
 import { getDatabaseHealth } from '../../config/database.js';
 import { getRedisHealth } from '../../config/redis.js';
+import { getProvidersStatus } from '../../config/env.js';
 
 const router = express.Router();
 
@@ -77,6 +78,7 @@ router.get(
           redis: getRedisHealth(),
           uptimeSeconds: Math.floor(process.uptime()),
         },
+        providers: getProvidersStatus(),
       },
     });
   })

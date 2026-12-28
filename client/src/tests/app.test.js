@@ -16,6 +16,7 @@ import {
 import { callState } from '@/composables/useWebRTC';
 import LandingView from '@/views/public/LandingView.vue';
 import LoginView from '@/views/auth/LoginView.vue';
+import IdentityVerificationView from '@/views/auth/IdentityVerificationView.vue';
 import SettingsView from '@/views/settings/SettingsView.vue';
 import NotificationsView from '@/views/social/NotificationsView.vue';
 import MessagingView from '@/views/social/MessagingView.vue';
@@ -510,5 +511,128 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
 
     await wrapper.trigger('drop', { dataTransfer: { files: [file] } });
     expect(wrapper.emitted('update:modelValue')?.[0]?.[0]).toBe(file);
+  });
+
+  it('runs the sandbox Sumsub verification simulator in IdentityVerificationView', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u_id_1', fullName: 'Nadia', username: 'nadia', role: 'unverified', isVerifiedHuman: false },
+      accessToken: 'tok_test',
+    });
+
+    const getSpy = vi.spyOn(api, 'get').mockImplementation((url) => {
+      if (url === '/identity/countries') {
+        return Promise.resolve({ data: { data: { SA: { documents: ['NATIONAL_ID', 'IQAMA'] } } } });
+      }
+      if (url === '/auth/me') {
+        return Promise.resolve({
+          data: { data: { user: { id: 'u_id_1', fullName: 'Nadia', username: 'nadia', role: 'verified', isVerifiedHuman: true } } },
+        });
+      }
+      if (url.startsWith('/notifications')) {
+        return Promise.resolve({ data: { data: { items: [], unreadCount: 0 } } });
+      }
+      if (url.startsWith('/messaging')) {
+        return Promise.resolve({ data: { data: { totalUnread: 0 } } });
+      }
+      return Promise.resolve({
+        data: {
+          data: {
+            isVerifiedHuman: false,
+            verificationStatus: 'not_started',
+            countrySpec: { countryCode: 'SA', documents: ['NATIONAL_ID', 'IQAMA'] },
+          },
+        },
+      });
+    });
+
+    const postSpy = vi.spyOn(api, 'post').mockImplementation((url) => {
+      if (url === '/identity/session') {
+        return Promise.resolve({
+          data: {
+            data: {
+              provider: 'sumsub',
+              mode: 'sandbox',
+              applicantId: 'sbx_app_test_1',
+              sdkToken: 'sbx_tok_1234567890abcdef1234567890',
+            },
+          },
+        });
+      }
+      return Promise.resolve({
+        data: { data: { status: 'approved', isVerifiedHuman: true } },
+      });
+    });
+
+    const wrapper = mount(IdentityVerificationView, {
+      global: { plugins: [store, router] },
+    });
+    await flushPromises();
+
+    const startBtn = wrapper.findAll('button').find((b) => b.text().includes('Start / Retry Sumsub Verification'));
+    await startBtn.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Sumsub Sandbox Verification Simulator');
+    expect(wrapper.text()).toContain('sbx_app_test_1');
+
+    const approveBtn = wrapper.findAll('button').find((b) => b.text().includes('Approve Human ID'));
+    await approveBtn.trigger('click');
+    await flushPromises();
+
+    expect(postSpy).toHaveBeenCalledWith(
+      '/identity/dev-simulate-webhook',
+      expect.objectContaining({ applicantId: 'sbx_app_test_1', outcome: 'approved' })
+    );
+
+    wrapper.unmount();
+    getSpy.mockRestore();
+    postSpy.mockRestore();
+    store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('sends Universal Language translation quality feedback from PostCard', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u_reader', fullName: 'Layla', username: 'layla', role: 'verified', isVerifiedHuman: true },
+      accessToken: 'tok_test',
+    });
+
+    const postSpy = vi.spyOn(api, 'post').mockImplementation((url) => {
+      if (url.endsWith('/translate')) {
+        return Promise.resolve({ data: { data: { translatedText: 'مرحباً من فيلو', provider: 'openai' } } });
+      }
+      return Promise.resolve({ data: { data: { recorded: true, rating: 'helpful' } } });
+    });
+
+    const wrapper = mount(PostCard, {
+      props: {
+        post: {
+          _id: 'p_tr_1',
+          author: { _id: 'u_other', fullName: 'Tariq', username: 'tariq', isVerifiedHuman: true },
+          content: 'Hello from VEYLO',
+          language: 'en',
+          stats: { likesCount: 0, commentsCount: 0 },
+          createdAt: new Date().toISOString(),
+        },
+      },
+      global: { plugins: [store, router] },
+    });
+
+    await wrapper.find('button[title="Translate"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('مرحباً من فيلو');
+
+    await wrapper.find('button[title="Helpful translation"]').trigger('click');
+    await flushPromises();
+    expect(postSpy).toHaveBeenCalledWith('/posts/p_tr_1/translation-feedback', {
+      rating: 'helpful',
+      targetLang: 'ar',
+    });
+    expect(wrapper.text()).toContain('Thanks for feedback');
+
+    wrapper.unmount();
+    postSpy.mockRestore();
+    store.commit('auth/CLEAR_AUTH');
   });
 });

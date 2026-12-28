@@ -39,18 +39,32 @@ export const env = {
     baseUrl: process.env.SUMSUB_BASE_URL || 'https://api.sumsub.com',
   },
 
-  storageProvider: process.env.STORAGE_PROVIDER || 'local',
+  storageProvider: (process.env.STORAGE_PROVIDER || 'local').toLowerCase(),
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
     apiKey: process.env.CLOUDINARY_API_KEY || '',
     apiSecret: process.env.CLOUDINARY_API_SECRET || '',
+  },
+  s3: {
+    endpoint: process.env.S3_ENDPOINT || '',
+    region: process.env.S3_REGION || 'us-east-1',
+    bucket: process.env.S3_BUCKET || '',
+    accessKeyId: process.env.S3_ACCESS_KEY_ID || '',
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY || '',
+    publicBaseUrl: process.env.S3_PUBLIC_BASE_URL || '',
+  },
+  ai: {
+    provider: (process.env.AI_PROVIDER || 'local').toLowerCase(),
+    apiKey: process.env.AI_API_KEY || '',
+    model: process.env.AI_MODEL || '',
+    baseUrl: process.env.AI_BASE_URL || 'https://api.openai.com/v1',
   },
 
   providers: {
     email: process.env.EMAIL_PROVIDER || 'console',
     sms: process.env.SMS_PROVIDER || 'console',
     push: process.env.PUSH_PROVIDER || 'console',
-    ai: process.env.AI_PROVIDER || 'local',
+    ai: (process.env.AI_PROVIDER || 'local').toLowerCase(),
     payment: process.env.PAYMENT_PROVIDER || 'mock',
   },
 
@@ -63,3 +77,57 @@ export const env = {
     knowledgeRooms: process.env.FEATURE_KNOWLEDGE_ROOMS !== 'false',
   },
 };
+
+/**
+ * Returns non-secret third-party integration readiness metadata for /health and Admin Overview.
+ */
+export function getProvidersStatus() {
+  const sumsubConfigured = Boolean(env.sumsub.appToken && env.sumsub.secretKey);
+  const cloudinaryConfigured = Boolean(
+    env.cloudinary.cloudName && env.cloudinary.apiKey && env.cloudinary.apiSecret
+  );
+  const s3Configured = Boolean(
+    env.s3.endpoint && env.s3.bucket && env.s3.accessKeyId && env.s3.secretAccessKey
+  );
+
+  let activeStorage = 'local';
+  let storageConfigured = false;
+  if (env.storageProvider === 'cloudinary' && cloudinaryConfigured) {
+    activeStorage = 'cloudinary';
+    storageConfigured = true;
+  } else if (env.storageProvider === 's3' && s3Configured) {
+    activeStorage = 's3';
+    storageConfigured = true;
+  }
+
+  const aiConfigured = env.ai.provider !== 'local' && Boolean(env.ai.apiKey);
+
+  return {
+    sumsub: {
+      provider: 'sumsub',
+      mode: sumsubConfigured ? 'live' : 'sandbox',
+      configured: sumsubConfigured,
+      levelName: env.sumsub.levelName,
+    },
+    storage: {
+      provider: activeStorage,
+      requestedProvider: env.storageProvider,
+      mode: storageConfigured ? 'live' : 'local',
+      configured: storageConfigured,
+    },
+    ai: {
+      provider: env.ai.provider,
+      mode: aiConfigured ? 'live' : 'local-fallback',
+      configured: aiConfigured,
+    },
+    delivery: {
+      email: env.providers.email,
+      sms: env.providers.sms,
+      push: env.providers.push,
+    },
+    payments: {
+      provider: env.providers.payment,
+      enabled: env.features.payments,
+    },
+  };
+}
