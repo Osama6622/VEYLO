@@ -4,9 +4,12 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { promisify } from 'util';
 import { Queue, Worker } from 'bullmq';
+import { env } from '../config/env.js';
 import { createBullMQConnection, getRedisClient } from '../config/redis.js';
 import { logger } from '../config/logger.js';
-import { Reel, PostMedia } from '../models/index.js';
+import { Reel, PostMedia, Report, Notification } from '../models/index.js';
+import { getReelSafetyPolicy } from '../models/PlatformPolicy.js';
+import { moderateVideoFrames } from '../services/ai.service.js';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -79,6 +82,35 @@ async function ensureVideoThumbnail(localMediaUrl) {
   return `/uploads/${svgFile}`;
 }
 
+async function extractSampleFramesForModeration(localMediaUrl) {
+  if (!localMediaUrl || !localMediaUrl.startsWith('/uploads/')) return [];
+  const hasFfmpeg = await checkFfmpegAvailable();
+  if (!hasFfmpeg) return [];
+
+  const filename = path.basename(localMediaUrl);
+  const absVideoPath = path.join(UPLOADS_DIR, filename);
+  const timestamps = ['0.5', '2.5', '5'];
+  const buffers = [];
+
+  for (let i = 0; i < timestamps.length; i++) {
+    const outPath = path.join(UPLOADS_DIR, `${filename}-mod-${i}.jpg`);
+    try {
+      await execFileAsync(
+        'ffmpeg',
+        ['-y', '-ss', timestamps[i], '-i', absVideoPath, '-frames:v', '1', '-q:v', '5', outPath],
+        { timeout: 10000 }
+      );
+      const buf = await fs.readFile(outPath);
+      buffers.push(buf);
+    } catch {
+      // Frame timestamp may exceed video duration
+    } finally {
+      await fs.unlink(outPath).catch(() => {});
+    }
+  }
+  return buffers;
+}
+
 export async function processMediaJob(data) {
   const { entityType, entityId } = data;
 
@@ -90,6 +122,40 @@ export async function processMediaJob(data) {
       const thumbUrl = await ensureVideoThumbnail(reel.videoUrl);
       if (thumbUrl) updates.coverUrl = thumbUrl;
     }
+
+    // Async Vision AI video frame safety check when a live AI key + ffmpeg are available
+    if (env.ai.provider !== 'local' && env.ai.apiKey && reel.videoUrl?.startsWith('/uploads/')) {
+      const policy = await getReelSafetyPolicy();
+      const frameBuffers = await extractSampleFramesForModeration(reel.videoUrl);
+      const vision = await moderateVideoFrames({ frameBuffers, policy });
+      if (vision.checked && vision.flagged) {
+        const nextStatus = vision.decision === 'block' ? 'rejected' : 'pending_review';
+        updates.moderationStatus = nextStatus;
+        updates.moderationReason = vision.reason;
+        updates.moderationCategories = vision.categories;
+        if (nextStatus === 'rejected') updates.isDeleted = true;
+
+        await Report.create({
+          reporter: reel.author,
+          targetType: 'reel',
+          targetId: reel._id,
+          reason: 'prohibited_item',
+          status: 'in_review',
+          details: `[Vision AI - ${vision.provider}] ${vision.reason}`,
+        });
+        await Notification.create({
+          recipient: reel.author,
+          type: 'system',
+          title:
+            nextStatus === 'rejected'
+              ? 'Reel removed by safety policy'
+              : 'Reel held for safety review',
+          body: vision.reason,
+          link: '/reels',
+        });
+      }
+    }
+
     await Reel.findByIdAndUpdate(entityId, updates);
   } else if (entityType === 'post_media') {
     const media = await PostMedia.findById(entityId);

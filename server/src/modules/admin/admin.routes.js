@@ -20,6 +20,7 @@ import { getFeatureFlags, setFeatureFlag } from '../../config/featureFlags.js';
 import { getDatabaseHealth } from '../../config/database.js';
 import { getRedisHealth } from '../../config/redis.js';
 import { getProvidersStatus } from '../../config/env.js';
+import { getReelSafetyPolicy, updateReelSafetyPolicy } from '../../models/PlatformPolicy.js';
 
 const router = express.Router();
 
@@ -268,10 +269,86 @@ router.get(
       data = await MarketplaceListing.find().sort({ createdAt: -1 }).limit(60).populate('seller', 'fullName username');
     } else if (resource === 'subscriptions') {
       data = await Subscription.find().sort({ createdAt: -1 }).limit(60).populate('user', 'fullName username email');
+    } else if (resource === 'reels') {
+      data = await Reel.find({ isDeleted: false })
+        .sort({ createdAt: -1 })
+        .limit(80)
+        .populate('author', 'fullName username isVerifiedHuman');
+      const rank = { pending_review: 0, approved: 1, rejected: 2 };
+      data.sort((a, b) => (rank[a.moderationStatus] ?? 1) - (rank[b.moderationStatus] ?? 1));
     } else {
       throw new ApiError(400, 'Unknown content resource', 'INVALID_RESOURCE');
     }
     res.json({ success: true, data });
+  })
+);
+
+// PATCH /api/v1/admin/reels/:reelId/moderate
+router.patch(
+  '/reels/:reelId/moderate',
+  asyncHandler(async (req, res) => {
+    const { decision, notes = '' } = req.body || {};
+    if (!['approved', 'rejected'].includes(decision)) {
+      throw new ApiError(400, 'Decision must be approved or rejected', 'INVALID_DECISION');
+    }
+
+    const reel = await Reel.findById(req.params.reelId);
+    if (!reel) throw new ApiError(404, 'Reel not found', 'REEL_NOT_FOUND');
+
+    reel.moderationStatus = decision;
+    reel.moderationReason = notes || reel.moderationReason || '';
+    reel.moderatedBy = req.user._id;
+    if (decision === 'rejected') {
+      reel.isDeleted = true;
+    }
+    await reel.save();
+
+    await ModerationAction.create({
+      moderator: req.user._id,
+      targetType: 'reel',
+      targetId: reel._id,
+      action: decision === 'approved' ? 'approve_reel' : 'remove_content',
+      reason: notes || reel.moderationReason || '',
+    });
+
+    await recordAudit(req, {
+      action: `reel_${decision}`,
+      targetType: 'reel',
+      targetId: reel._id,
+      metadata: { notes },
+    });
+
+    res.json({ success: true, data: reel });
+  })
+);
+
+// GET & PATCH /api/v1/admin/settings/reel-policy
+router.get(
+  '/settings/reel-policy',
+  asyncHandler(async (_req, res) => {
+    const policy = await getReelSafetyPolicy();
+    res.json({ success: true, data: policy });
+  })
+);
+
+router.patch(
+  '/settings/reel-policy',
+  requireRoles('admin'),
+  asyncHandler(async (req, res) => {
+    const policy = await updateReelSafetyPolicy(req.body || {}, req.user._id);
+    await recordAudit(req, {
+      action: 'update_reel_safety_policy',
+      targetType: 'platform_settings',
+      targetId: 'reel_safety',
+      metadata: {
+        blockNudityAndPorn: policy.blockNudityAndPorn,
+        blockDanceContent: policy.blockDanceContent,
+        enforcementMode: policy.enforcementMode,
+        requireManualReviewAll: policy.requireManualReviewAll,
+        customBlockedKeywordsCount: policy.customBlockedKeywords.length,
+      },
+    });
+    res.json({ success: true, data: policy });
   })
 );
 

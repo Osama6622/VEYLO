@@ -102,3 +102,22 @@ AI_MODEL=gemini-2.0-flash
 - Users can submit 👍 / 👎 quality feedback via `POST /api/v1/posts/:postId/translation-feedback`.
 - Automated moderation signals (`moderateContent`) **never auto-censor opinions**; flagged severe content is routed to human moderators (`Report` with `status: 'in_review'`).
 - When `AI_PROVIDER=local` (or if an external API times out), translation gracefully falls back to VEYLO's built-in bilingual EN ↔ AR phrase engine.
+
+---
+
+## 4. Reel Visual & Context Content Moderation (Nudity/Porn & Dance Policy)
+
+Administrators control Reel content safety dynamically from:
+- **Admin Dashboard → Platform Settings → Reel Content Safety Policy** (`/admin/settings`)
+  - Toggle **Block nudity & pornographic content** (`blockNudityAndPorn`)
+  - Toggle **Block dance content on Reels** (`blockDanceContent`)
+  - Toggle **Hold all new Reels for manual review** (`requireManualReviewAll`)
+  - Choose enforcement mode: **Auto-block on upload (422)** or **Hold in Admin review queue (`pending_review`)**
+  - Add custom EN/AR blocked keywords (`customBlockedKeywords`)
+- **Admin Dashboard → Reels Moderation** (`/admin/reels`) — Approve or Reject held Reels with full audit logging.
+
+### 3-Layer Enforcement
+1. **Upload Gate (Immediate, Always On)**: Checks caption, hashtags, audio title, and filename against bilingual EN/AR safety patterns, custom keywords, and (when `AI_PROVIDER=openai`) OpenAI `/moderations`.
+2. **Video Frame Vision AI Screening (Async Worker)**: When `ffmpeg` and a live Vision AI key (`AI_PROVIDER=openai` or `gemini`) are configured, [media.queue.js](file:///Users/osamanoshy/Dev/VEYLO/server/src/jobs/media.queue.js) extracts up to 3 sample JPEG frames (`0.5s`, `2.5s`, `5s`) and scores them for nudity/pornography and dance via `moderateVideoFrames()`. Flagged Reels are automatically rejected or moved to `pending_review` and hidden from public `/api/v1/reels`.
+3. **Human Review Queue & Reporting**: Community members can report any Reel directly from the player action rail, and moderators review flagged Reels in `/admin/reels`.
+

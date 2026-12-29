@@ -1,9 +1,12 @@
 import express from 'express';
-import { Reel, ReelSave, Reaction, Comment } from '../../models/index.js';
+import fs from 'fs/promises';
+import { Reel, ReelSave, Reaction, Comment, Report } from '../../models/index.js';
+import { getReelSafetyPolicy } from '../../models/PlatformPolicy.js';
 import { authenticate, optionalAuth } from '../../middleware/auth.middleware.js';
 import { asyncHandler, ApiError } from '../../middleware/error.middleware.js';
 import { upload } from '../../middleware/upload.middleware.js';
 import { mediaService } from '../../services/media.service.js';
+import { moderateReelContent } from '../../services/ai.service.js';
 import { enqueueMediaProcessing } from '../../jobs/media.queue.js';
 
 const router = express.Router();
@@ -14,7 +17,10 @@ router.get(
   optionalAuth,
   asyncHandler(async (req, res) => {
     const limit = Math.min(Number(req.query.limit || 15), 30);
-    const reels = await Reel.find({ isDeleted: false })
+    const reels = await Reel.find({
+      isDeleted: false,
+      moderationStatus: { $nin: ['pending_review', 'rejected'] },
+    })
       .sort({ createdAt: -1 })
       .limit(limit)
       .populate('author', 'fullName username avatarUrl isVerifiedHuman role')
@@ -55,6 +61,26 @@ router.post(
   authenticate,
   upload.single('video'),
   asyncHandler(async (req, res) => {
+    const hashtags = (String(req.body.caption || '').match(/#([\p{L}\p{N}_]+)/gu) || []).map((t) =>
+      t.slice(1).toLowerCase()
+    );
+
+    const policy = await getReelSafetyPolicy();
+    const mod = await moderateReelContent({
+      caption: req.body.caption || '',
+      hashtags,
+      audioTitle: req.body.audioTitle || '',
+      filename: req.file?.originalname || '',
+      policy,
+    });
+
+    if (mod.decision === 'block') {
+      if (req.file?.path) {
+        await fs.unlink(req.file.path).catch(() => {});
+      }
+      throw new ApiError(422, mod.reason, 'REEL_CONTENT_POLICY_VIOLATION');
+    }
+
     let videoUrl = req.body.videoUrl || '';
     if (req.file) {
       const processed = await mediaService.processUpload(req.file);
@@ -64,9 +90,7 @@ router.post(
       throw new ApiError(400, 'Video file or URL is required for a Reel', 'VIDEO_REQUIRED');
     }
 
-    const hashtags = (String(req.body.caption || '').match(/#([\p{L}\p{N}_]+)/gu) || []).map((t) =>
-      t.slice(1).toLowerCase()
-    );
+    const moderationStatus = mod.decision === 'review' ? 'pending_review' : 'approved';
 
     const reel = await Reel.create({
       author: req.user._id,
@@ -80,16 +104,37 @@ router.post(
       trimEnd: Number(req.body.trimEnd || 15),
       allowRemix: req.body.allowRemix !== 'false',
       processingStatus: 'queued',
+      moderationStatus,
+      moderationReason: mod.reason || '',
+      moderationCategories: mod.categories || [],
     });
 
-    // Background transcoding / thumbnail job (non-blocking)
+    if (moderationStatus === 'pending_review') {
+      await Report.create({
+        reporter: req.user._id,
+        targetType: 'reel',
+        targetId: reel._id,
+        reason: 'prohibited_item',
+        status: 'in_review',
+        details: `[Reel Safety Policy - ${mod.provider}] ${mod.reason}`,
+      });
+    }
+
+    // Background transcoding / thumbnail / Vision frame screening job (non-blocking)
     await enqueueMediaProcessing({ entityType: 'reel', entityId: String(reel._id) });
 
     const populated = await Reel.findById(reel._id).populate(
       'author',
       'fullName username avatarUrl isVerifiedHuman role'
     );
-    res.status(201).json({ success: true, data: populated });
+    res.status(201).json({
+      success: true,
+      data: populated,
+      moderation: {
+        status: reel.moderationStatus,
+        reason: reel.moderationReason,
+      },
+    });
   })
 );
 

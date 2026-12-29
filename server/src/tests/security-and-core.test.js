@@ -733,4 +733,77 @@ describe('VEYLO Core Security, Identity & Privacy Test Suite', () => {
     expect(tagSuggest.status).toBe(200);
     expect(tagSuggest.body.data.some((t) => t.tag === 'veylo_suggest_tag')).toBe(true);
   });
+
+  it('15. Enforces configurable Reel content safety policy for nudity/porn & dance and Admin moderation queue', async () => {
+    const admin = await registerUser({ email: `admin_reel_${Date.now()}@veylo.test` });
+    await User.findByIdAndUpdate(admin.user.id, { role: 'admin', isVerifiedHuman: true });
+    const uploader = await registerUser();
+
+    // Default policy blocks English dance, Arabic dance, and nudity/porn uploads (422)
+    const danceEn = await request(app)
+      .post('/api/v1/reels')
+      .set('Authorization', `Bearer ${uploader.token}`)
+      .send({ videoUrl: 'https://example.com/d1.mp4', caption: 'Morning dance challenge #dancing' });
+    expect(danceEn.status).toBe(422);
+    expect(danceEn.body.error.code).toBe('REEL_CONTENT_POLICY_VIOLATION');
+
+    const danceAr = await request(app)
+      .post('/api/v1/reels')
+      .set('Authorization', `Bearer ${uploader.token}`)
+      .send({ videoUrl: 'https://example.com/d2.mp4', caption: 'تحدي رقص جديد اليوم' });
+    expect(danceAr.status).toBe(422);
+
+    const nude = await request(app)
+      .post('/api/v1/reels')
+      .set('Authorization', `Bearer ${uploader.token}`)
+      .send({ videoUrl: 'https://example.com/n1.mp4', caption: 'explicit nude xxx clip' });
+    expect(nude.status).toBe(422);
+
+    // Admin switches policy to review mode + custom keyword
+    const policyRes = await request(app)
+      .patch('/api/v1/admin/settings/reel-policy')
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({
+        blockNudityAndPorn: true,
+        blockDanceContent: true,
+        enforcementMode: 'review',
+        customBlockedKeywords: ['restrictedclip'],
+      });
+    expect(policyRes.status).toBe(200);
+    expect(policyRes.body.data.enforcementMode).toBe('review');
+
+    // Upload matching custom keyword -> held as pending_review & hidden from public feed
+    const heldRes = await request(app)
+      .post('/api/v1/reels')
+      .set('Authorization', `Bearer ${uploader.token}`)
+      .send({ videoUrl: 'https://example.com/h1.mp4', caption: 'Check this restrictedclip video' });
+    expect(heldRes.status).toBe(201);
+    expect(heldRes.body.moderation.status).toBe('pending_review');
+    const heldId = heldRes.body.data._id;
+
+    const publicBefore = await request(app).get('/api/v1/reels');
+    expect(publicBefore.body.data.some((r) => r._id === heldId)).toBe(false);
+
+    // Admin sees it in /admin/content/reels and approves it
+    const adminList = await request(app)
+      .get('/api/v1/admin/content/reels')
+      .set('Authorization', `Bearer ${admin.token}`);
+    expect(adminList.status).toBe(200);
+    expect(adminList.body.data.some((r) => r._id === heldId && r.moderationStatus === 'pending_review')).toBe(true);
+
+    const approveRes = await request(app)
+      .patch(`/api/v1/admin/reels/${heldId}/moderate`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ decision: 'approved', notes: 'False positive verified' });
+    expect(approveRes.status).toBe(200);
+
+    const publicAfter = await request(app).get('/api/v1/reels');
+    expect(publicAfter.body.data.some((r) => r._id === heldId)).toBe(true);
+
+    // Restore default block mode
+    await request(app)
+      .patch('/api/v1/admin/settings/reel-policy')
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ enforcementMode: 'block', customBlockedKeywords: [] });
+  });
 });

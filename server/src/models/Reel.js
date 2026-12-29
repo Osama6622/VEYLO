@@ -18,6 +18,15 @@ const reelSchema = new mongoose.Schema(
       enum: ['queued', 'processing', 'ready', 'failed'],
       default: 'ready',
     },
+    moderationStatus: {
+      type: String,
+      enum: ['approved', 'pending_review', 'rejected'],
+      default: 'approved',
+      index: true,
+    },
+    moderationReason: { type: String, maxlength: 500, default: '' },
+    moderationCategories: [{ type: String }],
+    moderatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     stats: {
       viewsCount: { type: Number, default: 0 },
       likesCount: { type: Number, default: 0 },

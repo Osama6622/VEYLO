@@ -93,6 +93,7 @@
         <!-- Audience, Type & Submit -->
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top" style="border-color: var(--veylo-border) !important">
           <div class="d-flex flex-wrap align-items-center gap-2">
+            <EmojiPickerButton placement="bottom" align="start" @select="insertEmoji" />
             <button type="button" class="btn btn-sm veylo-btn-ghost" @click="showMedia = !showMedia" :title="t('composer.addMedia')">
               <i class="bi bi-image"></i>
             </button>
@@ -141,6 +142,8 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useStore } from 'vuex';
 import api from '@/services/api';
 import MediaDropzone from '@/components/common/MediaDropzone.vue';
+import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
+import { insertTextAtCursor } from '@/helpers/emoji';
 import { useI18n } from '@/composables/useI18n';
 
 const props = defineProps({
@@ -298,6 +301,15 @@ function applySuggestion(item) {
   setTimeout(() => {
     textareaRef.value?.focus();
     textareaRef.value?.setSelectionRange(nextCursor, nextCursor);
+  }, 0);
+}
+
+function insertEmoji(emoji) {
+  const { value, cursor } = insertTextAtCursor(textareaRef.value, content.value, emoji);
+  content.value = value;
+  setTimeout(() => {
+    textareaRef.value?.focus();
+    textareaRef.value?.setSelectionRange(cursor, cursor);
   }, 0);
 }
 

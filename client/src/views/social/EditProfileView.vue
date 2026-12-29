@@ -51,7 +51,10 @@
             <input v-model="form.fullName" class="form-control" required />
           </div>
           <div class="mb-3">
-            <label class="form-label small fw-semibold">{{ t('editProfile.bio') }}</label>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <label class="form-label small fw-semibold mb-0">{{ t('editProfile.bio') }}</label>
+              <EmojiPickerButton placement="bottom" align="end" @select="(e) => (form.bio += e)" />
+            </div>
             <textarea v-model="form.bio" rows="3" class="form-control"></textarea>
           </div>
           <div class="row g-3 mb-3">
@@ -86,6 +89,7 @@ import { useRouter } from 'vue-router';
 import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
 import MediaDropzone from '@/components/common/MediaDropzone.vue';
+import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
 import { useI18n } from '@/composables/useI18n';
 
 const store = useStore();

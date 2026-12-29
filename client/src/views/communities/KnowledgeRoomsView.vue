@@ -38,7 +38,10 @@
             </div>
             <div class="col-md-9"><input v-model="draft.title" class="form-control form-control-sm" :placeholder="t('knowledge.headlinePlaceholder')" /></div>
             <div class="col-12"><textarea v-model="draft.content" rows="2" class="form-control form-control-sm" :placeholder="t('knowledge.contentPlaceholder')"></textarea></div>
-            <div class="col-md-9"><input v-model="draft.sourceUrl" class="form-control form-control-sm" :placeholder="t('knowledge.sourceUrlPlaceholder')" /></div>
+            <div class="col-md-9 d-flex gap-2 align-items-center">
+              <EmojiPickerButton placement="bottom" align="start" @select="(e) => (draft.content += e)" />
+              <input v-model="draft.sourceUrl" class="form-control form-control-sm" :placeholder="t('knowledge.sourceUrlPlaceholder')" />
+            </div>
             <div class="col-md-3"><button class="btn btn-sm veylo-btn-primary w-100" @click="submitEntry">{{ t('knowledge.contributeBtn') }}</button></div>
           </div>
         </div>
@@ -71,6 +74,7 @@
 import { ref, reactive, onMounted } from 'vue';
 import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
+import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
 import { useI18n } from '@/composables/useI18n';
 
 const { t } = useI18n();

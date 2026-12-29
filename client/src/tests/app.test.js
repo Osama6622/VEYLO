@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
 import MediaDropzone from '@/components/common/MediaDropzone.vue';
+import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
 import RichText from '@/components/common/RichText.vue';
 import MediaLightbox from '@/components/common/MediaLightbox.vue';
 import { parseRichTextSegments } from '@/helpers/richText';
@@ -756,6 +757,17 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
     expect(wrapper.find('.veylo-reels-snap').exists()).toBe(true);
     expect(wrapper.text()).toContain('@layla');
 
+    // Upload drawer shows content safety policy notice
+    const uploadBtn = wrapper.findAll('button').find((b) => b.text().includes('Upload Reel'));
+    await uploadBtn.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('nudity, pornography, or dance content');
+
+    // Double-click video likes reel
+    await wrapper.find('video').trigger('dblclick');
+    await flushPromises();
+    expect(postSpy).toHaveBeenCalledWith('/reels/reel_1/like');
+
     await wrapper.find('button[title="Save Reel"]').trigger('click');
     await flushPromises();
     expect(postSpy).toHaveBeenCalledWith('/reels/reel_1/save');
@@ -808,5 +820,40 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
     getSpy.mockRestore();
     vi.useRealTimers();
     store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('opens EmojiPickerButton, searches EN/AR emojis, tracks recents, and inserts into PostComposer', async () => {
+    localStorage.removeItem('veylo_recent_emojis');
+    localStorage.removeItem('veylo_draft_home');
+    await store.dispatch('ui/setLanguage', 'en');
+
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { owned: [] } } });
+
+    const picker = mount(EmojiPickerButton, { global: { plugins: [store] } });
+    await picker.find('button[title="Add emoji"]').trigger('click');
+    await flushPromises();
+    expect(picker.find('.veylo-emoji-popover').exists()).toBe(true);
+
+    // Arabic keyword search finds coffee emoji
+    await picker.find('input[type="search"]').setValue('قهوة');
+    await flushPromises();
+    expect(picker.find('[data-emoji="☕"]').exists()).toBe(true);
+
+    await picker.find('[data-emoji="☕"]').trigger('click');
+    expect(picker.emitted('select')?.[0]).toEqual(['☕']);
+    expect(JSON.parse(localStorage.getItem('veylo_recent_emojis'))).toContain('☕');
+    picker.unmount();
+
+    // Inserts cleanly into PostComposer
+    const composer = mount(PostComposer, { global: { plugins: [store] } });
+    await flushPromises();
+    await composer.find('button[title="Add emoji"]').trigger('click');
+    await flushPromises();
+    await composer.find('[data-emoji="☕"]').trigger('click');
+    await flushPromises();
+    expect(composer.find('textarea').element.value).toContain('☕');
+
+    composer.unmount();
+    getSpy.mockRestore();
   });
 });

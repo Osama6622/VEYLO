@@ -259,14 +259,16 @@
         </button>
       </div>
 
-      <div class="d-flex gap-2 mb-3">
+      <div class="d-flex gap-2 mb-3 align-items-center">
+        <EmojiPickerButton placement="top" align="start" @select="insertCommentEmoji" />
         <input
+          ref="commentInputRef"
           v-model="newComment"
           class="form-control form-control-sm"
           :placeholder="t('post.replyPlaceholder')"
           @keyup.enter="submitComment"
         />
-        <button class="btn btn-sm veylo-btn-primary" @click="submitComment">{{ t('common.reply') }}</button>
+        <button class="btn btn-sm veylo-btn-primary text-nowrap" @click="submitComment">{{ t('common.reply') }}</button>
       </div>
 
       <div v-for="c in topLevelComments" :key="c._id" class="mb-2">
@@ -398,18 +400,22 @@
           :placeholder="t('composer.articleHeadline')"
         />
         <textarea
+          ref="editTextareaRef"
           v-model="editForm.content"
           rows="4"
           class="form-control mb-3"
         ></textarea>
 
         <div class="d-flex justify-content-between align-items-center gap-2">
-          <select v-model="editForm.visibility" class="form-select form-select-sm w-auto">
+          <div class="d-flex align-items-center gap-2">
+            <EmojiPickerButton placement="top" align="start" @select="insertEditEmoji" />
+            <select v-model="editForm.visibility" class="form-select form-select-sm w-auto">
             <option value="public">🌍 {{ t('common.public') }}</option>
             <option value="followers">👥 {{ t('common.followers') }}</option>
             <option value="friends">💜 {{ t('common.friends') }}</option>
             <option value="private">🔒 {{ t('common.onlyMe') }}</option>
           </select>
+          </div>
 
           <div class="d-flex gap-2">
             <button type="button" class="btn btn-sm veylo-btn-ghost px-3" @click="closeEditModal">
@@ -530,6 +536,8 @@ import api from '@/services/api';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
 import RichText from '@/components/common/RichText.vue';
 import MediaLightbox from '@/components/common/MediaLightbox.vue';
+import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
+import { insertTextAtCursor } from '@/helpers/emoji';
 import { REACTION_TYPES } from '@/constants';
 import { useI18n } from '@/composables/useI18n';
 
@@ -576,6 +584,8 @@ const bookmarked = ref(Boolean(props.post.viewerBookmarked));
 const showComments = ref(false);
 const comments = ref([]);
 const newComment = ref('');
+const commentInputRef = ref(null);
+const editTextareaRef = ref(null);
 const replyToComment = ref(null);
 
 const translatedText = ref('');
@@ -681,6 +691,24 @@ async function toggleComments() {
     const { data } = await api.get(`/posts/${props.post._id}/comments`);
     comments.value = data.data || [];
   }
+}
+
+function insertCommentEmoji(emoji) {
+  const { value, cursor } = insertTextAtCursor(commentInputRef.value, newComment.value, emoji);
+  newComment.value = value;
+  setTimeout(() => {
+    commentInputRef.value?.focus();
+    commentInputRef.value?.setSelectionRange(cursor, cursor);
+  }, 0);
+}
+
+function insertEditEmoji(emoji) {
+  const { value, cursor } = insertTextAtCursor(editTextareaRef.value, editForm.content, emoji);
+  editForm.content = value;
+  setTimeout(() => {
+    editTextareaRef.value?.focus();
+    editTextareaRef.value?.setSelectionRange(cursor, cursor);
+  }, 0);
 }
 
 async function submitComment() {

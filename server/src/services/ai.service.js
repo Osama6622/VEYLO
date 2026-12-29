@@ -38,6 +38,248 @@ const LOCAL_MODERATION_PATTERNS = [
   { regex: /\b(free crypto giveaway click here|send your seed phrase|urgent bank password verify)\b/i, reason: 'spam', category: 'scam_phishing' },
 ];
 
+const REEL_NUDITY_PATTERNS_EN = /\b(porn|porno|pornography|xxx|nsfw|nude|nudity|naked|onlyfans|stripper|striptease|erotic|explicit sex|hentai|sex video|adult content|boobs|topless)\b/i;
+const REEL_NUDITY_PATTERNS_AR = /(إباحي|إباحية|عري|عاري|عارية|تعري|سكس|أفلام جنسية|محتوى للكبار|مقطع إباحي|مشاهد خادشة)/i;
+
+const REEL_DANCE_PATTERNS_EN = /\b(dance|dancing|dancer|dancers|twerk|twerking|bellydance|belly dance|pole dance|dance challenge|tiktok dance|choreography)\b/i;
+const REEL_DANCE_PATTERNS_AR = /(رقص|ترقص|يرقص|رقصة|راقصة|رقص شرقي|تحدي رقص|مقاطع رقص|فيديو رقص)/i;
+
+/**
+ * Multi-signal Reel content safety check (nudity/pornography, dance, custom keywords, optional OpenAI Moderation).
+ * Controlled dynamically by Admin PlatformPolicy (`reel_safety`).
+ */
+export async function moderateReelContent({
+  caption = '',
+  hashtags = [],
+  audioTitle = '',
+  filename = '',
+  policy = {},
+}) {
+  const blockNudity = policy.blockNudityAndPorn !== false;
+  const blockDance = policy.blockDanceContent !== false;
+  const enforcementMode = policy.enforcementMode === 'review' ? 'review' : 'block';
+  const requireManualReviewAll = Boolean(policy.requireManualReviewAll);
+  const customKeywords = Array.isArray(policy.customBlockedKeywords)
+    ? policy.customBlockedKeywords
+    : [];
+
+  const combined = [
+    String(caption || ''),
+    Array.isArray(hashtags) ? hashtags.join(' ') : String(hashtags || ''),
+    String(audioTitle || ''),
+    String(filename || '').replace(/[-_.]/g, ' '),
+  ]
+    .join(' ')
+    .trim();
+
+  const categories = [];
+  const matchedTerms = [];
+  let provider = 'local-policy';
+
+  if (blockNudity) {
+    const enMatch = combined.match(REEL_NUDITY_PATTERNS_EN);
+    const arMatch = combined.match(REEL_NUDITY_PATTERNS_AR);
+    if (enMatch || arMatch) {
+      categories.push('nudity_or_porn');
+      if (enMatch) matchedTerms.push(enMatch[0].toLowerCase());
+      if (arMatch) matchedTerms.push(arMatch[0]);
+    }
+  }
+
+  if (blockDance) {
+    const enMatch = combined.match(REEL_DANCE_PATTERNS_EN);
+    const arMatch = combined.match(REEL_DANCE_PATTERNS_AR);
+    if (enMatch || arMatch) {
+      categories.push('dance_content');
+      if (enMatch) matchedTerms.push(enMatch[0].toLowerCase());
+      if (arMatch) matchedTerms.push(arMatch[0]);
+    }
+  }
+
+  const lowerCombined = combined.toLowerCase();
+  for (const kw of customKeywords) {
+    const term = String(kw || '').trim().toLowerCase();
+    if (term && lowerCombined.includes(term)) {
+      if (!categories.includes('custom_blocked_keyword')) {
+        categories.push('custom_blocked_keyword');
+      }
+      matchedTerms.push(term);
+    }
+  }
+
+  // Optional live OpenAI Moderation API check for sexual / explicit content
+  if (blockNudity && combined && env.ai.provider === 'openai' && env.ai.apiKey) {
+    try {
+      const baseUrl = (env.ai.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
+      const res = await fetch(`${baseUrl}/moderations`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${env.ai.apiKey}`,
+        },
+        body: JSON.stringify({ input: combined }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const modResult = data?.results?.[0];
+        if (
+          modResult?.categories?.sexual ||
+          modResult?.categories?.['sexual/minors']
+        ) {
+          provider = 'openai-moderation';
+          if (!categories.includes('nudity_or_porn')) {
+            categories.push('nudity_or_porn');
+          }
+        }
+      }
+    } catch (err) {
+      logger.warn({ err: err.message }, 'OpenAI reel moderation check failed; using local policy');
+    }
+  }
+
+  if (categories.length > 0) {
+    const humanLabels = categories.map((c) =>
+      c === 'nudity_or_porn'
+        ? 'nudity or pornographic content'
+        : c === 'dance_content'
+          ? 'dance content'
+          : 'restricted keyword'
+    );
+    return {
+      allowed: enforcementMode === 'review',
+      decision: enforcementMode,
+      categories,
+      matchedTerms: [...new Set(matchedTerms)],
+      reason: `Reel violates VEYLO Reel safety policy: ${humanLabels.join(', ')}.`,
+      provider,
+    };
+  }
+
+  if (requireManualReviewAll) {
+    return {
+      allowed: true,
+      decision: 'review',
+      categories: ['manual_review_policy'],
+      matchedTerms: [],
+      reason: 'Held for pre-publication safety review per platform policy.',
+      provider,
+    };
+  }
+
+  return {
+    allowed: true,
+    decision: 'allow',
+    categories: [],
+    matchedTerms: [],
+    reason: '',
+    provider,
+  };
+}
+
+/**
+ * Vision AI video frame safety screening (runs asynchronously in BullMQ worker).
+ * Supports OpenAI & Gemini multimodal endpoints when AI_API_KEY is configured.
+ */
+export async function moderateVideoFrames({ frameBuffers = [], policy = {} }) {
+  if (!Array.isArray(frameBuffers) || frameBuffers.length === 0) {
+    return { checked: false, flagged: false, decision: 'allow', categories: [], reason: '', provider: 'vision-unconfigured' };
+  }
+  if (env.ai.provider === 'local' || !env.ai.apiKey) {
+    return { checked: false, flagged: false, decision: 'allow', categories: [], reason: '', provider: 'vision-unconfigured' };
+  }
+
+  const threshold = Number(policy.visionModerationThreshold ?? 0.7);
+  const blockNudity = policy.blockNudityAndPorn !== false;
+  const blockDance = policy.blockDanceContent !== false;
+  const enforcementMode = policy.enforcementMode === 'review' ? 'review' : 'block';
+
+  const prompt =
+    'Analyze these sampled video frames for content safety. Return ONLY strict JSON with keys: ' +
+    '{"nudity_or_porn": number between 0 and 1, "dance": number between 0 and 1, "reason": "short explanation"}. ' +
+    'Score nudity_or_porn high for explicit sexual content, pornography, or nudity. ' +
+    'Score dance high for dancing, belly dance, twerking, or dance choreography.';
+
+  try {
+    let rawJson = '';
+    if (env.ai.provider === 'openai') {
+      const baseUrl = (env.ai.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
+      const contentParts = [
+        { type: 'text', text: prompt },
+        ...frameBuffers.slice(0, 3).map((buf) => ({
+          type: 'image_url',
+          image_url: { url: `data:image/jpeg;base64,${buf.toString('base64')}` },
+        })),
+      ];
+      const res = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${env.ai.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: env.ai.model || 'gpt-4o-mini',
+          temperature: 0,
+          messages: [{ role: 'user', content: contentParts }],
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) throw new Error(`OpenAI vision check failed (${res.status})`);
+      const data = await res.json();
+      rawJson = data?.choices?.[0]?.message?.content || '';
+    } else if (env.ai.provider === 'gemini') {
+      const model = env.ai.model || 'gemini-2.0-flash';
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.ai.apiKey)}`;
+      const parts = [
+        { text: prompt },
+        ...frameBuffers.slice(0, 3).map((buf) => ({
+          inline_data: { mime_type: 'image/jpeg', data: buf.toString('base64') },
+        })),
+      ];
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts }] }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) throw new Error(`Gemini vision check failed (${res.status})`);
+      const data = await res.json();
+      rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    }
+
+    const jsonMatch = rawJson.match(/\{[\s\S]*\}/);
+    const parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : {};
+    const nudityScore = Number(parsed.nudity_or_porn || 0);
+    const danceScore = Number(parsed.dance || 0);
+    const categories = [];
+    if (blockNudity && nudityScore >= threshold) categories.push('nudity_or_porn');
+    if (blockDance && danceScore >= threshold) categories.push('dance_content');
+
+    if (categories.length > 0) {
+      return {
+        checked: true,
+        flagged: true,
+        decision: enforcementMode,
+        categories,
+        reason: parsed.reason || `Automated video frame screening flagged: ${categories.join(', ')}`,
+        provider: `${env.ai.provider}-vision`,
+      };
+    }
+
+    return {
+      checked: true,
+      flagged: false,
+      decision: 'allow',
+      categories: [],
+      reason: '',
+      provider: `${env.ai.provider}-vision`,
+    };
+  } catch (err) {
+    logger.warn({ err: err.message }, 'Video frame vision moderation skipped due to error');
+    return { checked: false, flagged: false, decision: 'allow', categories: [], reason: '', provider: 'vision-error' };
+  }
+}
+
 export function detectLanguage(text = '') {
   const arabicChars = (text.match(/[\u0600-\u06FF]/g) || []).length;
   return arabicChars > text.length * 0.2 ? 'ar' : 'en';

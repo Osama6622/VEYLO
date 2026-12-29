@@ -363,7 +363,9 @@
               >
                 <i :class="isRecording ? 'bi bi-stop-fill' : 'bi bi-mic-fill'"></i>
               </button>
+              <EmojiPickerButton placement="top" align="start" @select="insertMessageEmoji" />
               <input
+                ref="msgInputRef"
                 v-model="draft"
                 class="form-control"
                 :placeholder="isRecording ? t('messaging.recordingVoice') : t('messaging.writeMessagePlaceholder')"
@@ -395,6 +397,8 @@ import api from '@/services/api';
 import { getSocket } from '@/services/socket';
 import AppShell from '@/components/layout/AppShell.vue';
 import NewConversationModal from '@/components/messaging/NewConversationModal.vue';
+import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
+import { insertTextAtCursor } from '@/helpers/emoji';
 import { useI18n } from '@/composables/useI18n';
 import { useWebRTC } from '@/composables/useWebRTC';
 import {
@@ -418,6 +422,16 @@ const messages = ref([]);
 const draft = ref('');
 const messagesContainer = ref(null);
 const fileInputRef = ref(null);
+const msgInputRef = ref(null);
+
+function insertMessageEmoji(emoji) {
+  const { value, cursor } = insertTextAtCursor(msgInputRef.value, draft.value, emoji);
+  draft.value = value;
+  setTimeout(() => {
+    msgInputRef.value?.focus();
+    msgInputRef.value?.setSelectionRange(cursor, cursor);
+  }, 0);
+}
 
 const showNewChat = ref(false);
 const searchQuery = ref('');

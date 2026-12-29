@@ -14,7 +14,10 @@
           <MediaDropzone v-model="storyFile" accept="image/*,video/*" compact />
         </div>
         <div class="col-md-7 d-flex flex-column gap-2 justify-content-between">
-          <input v-model="caption" class="form-control form-control-sm" :placeholder="t('stories.storyCaptionPlaceholder')" />
+          <div class="d-flex gap-2 align-items-center">
+            <input v-model="caption" class="form-control form-control-sm" :placeholder="t('stories.storyCaptionPlaceholder')" />
+            <EmojiPickerButton placement="bottom" align="end" @select="(e) => (caption += e)" />
+          </div>
           <input v-model="mediaUrl" class="form-control form-control-sm" :placeholder="t('stories.orPasteUrl')" />
           <div class="d-flex gap-2">
             <select v-model="privacy" class="form-select form-select-sm w-auto">
@@ -63,6 +66,7 @@ import { useStore } from 'vuex';
 import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
 import MediaDropzone from '@/components/common/MediaDropzone.vue';
+import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
 import { useI18n } from '@/composables/useI18n';
 
 const store = useStore();

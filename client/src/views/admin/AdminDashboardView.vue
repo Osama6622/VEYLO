@@ -161,12 +161,99 @@
       </table>
     </div>
 
+    <!-- 4b. Reels Content Moderation Queue -->
+    <div v-else-if="section === 'reels'" class="veylo-card p-3 table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            <th>{{ t('admin.columns.user') }}</th>
+            <th>{{ t('admin.columns.summary') }}</th>
+            <th>{{ t('admin.columns.status') }}</th>
+            <th>{{ t('admin.columns.notes') }}</th>
+            <th>{{ t('admin.columns.decision') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in contentRows" :key="r._id">
+            <td>@{{ r.author?.username || '—' }}</td>
+            <td class="small">{{ r.caption || r.audioTitle || '—' }}</td>
+            <td>
+              <span
+                class="badge rounded-pill"
+                :class="
+                  r.moderationStatus === 'pending_review'
+                    ? 'bg-warning text-dark'
+                    : r.moderationStatus === 'rejected'
+                      ? 'bg-danger'
+                      : 'bg-success'
+                "
+              >
+                {{ t(`admin.reelStatuses.${r.moderationStatus || 'approved'}`) }}
+              </span>
+            </td>
+            <td class="small veylo-text-muted">{{ r.moderationReason || '—' }}</td>
+            <td class="d-flex gap-1">
+              <button class="btn btn-sm btn-success" @click="moderateReel(r._id, 'approved')">{{ t('common.approve') }}</button>
+              <button class="btn btn-sm btn-danger" @click="moderateReel(r._id, 'rejected')">{{ t('common.reject') }}</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
     <!-- 5. Platform Settings & Feature Flags -->
-    <div v-else-if="section === 'settings'" class="veylo-card p-4">
-      <h5 class="fw-bold mb-3">{{ t('admin.featureFlagsTitle') }}</h5>
-      <div v-for="(val, key) in flags" :key="key" class="form-check form-switch mb-2">
-        <input :id="`flag_${key}`" :checked="val" type="checkbox" class="form-check-input" @change="toggleFlag(key, $event.target.checked)" />
-        <label :for="`flag_${key}`" class="form-check-label">{{ flagLabel(key) }}</label>
+    <div v-else-if="section === 'settings'" class="d-flex flex-column gap-4">
+      <div class="veylo-card p-4">
+        <h5 class="fw-bold mb-3">{{ t('admin.featureFlagsTitle') }}</h5>
+        <div v-for="(val, key) in flags" :key="key" class="form-check form-switch mb-2">
+          <input :id="`flag_${key}`" :checked="val" type="checkbox" class="form-check-input" @change="toggleFlag(key, $event.target.checked)" />
+          <label :for="`flag_${key}`" class="form-check-label">{{ flagLabel(key) }}</label>
+        </div>
+      </div>
+
+      <!-- Reel Content Safety Policy -->
+      <div class="veylo-card p-4">
+        <h5 class="fw-bold mb-1">
+          <i class="bi bi-shield-check text-primary me-1"></i>
+          {{ t('admin.reelSafetyTitle') }}
+        </h5>
+        <p class="small veylo-text-muted mb-3">{{ t('admin.reelSafetyDesc') }}</p>
+
+        <div class="form-check form-switch mb-2">
+          <input id="policyNudity" v-model="reelPolicy.blockNudityAndPorn" type="checkbox" class="form-check-input" />
+          <label for="policyNudity" class="form-check-label">{{ t('admin.blockNudityLabel') }}</label>
+        </div>
+        <div class="form-check form-switch mb-2">
+          <input id="policyDance" v-model="reelPolicy.blockDanceContent" type="checkbox" class="form-check-input" />
+          <label for="policyDance" class="form-check-label">{{ t('admin.blockDanceLabel') }}</label>
+        </div>
+        <div class="form-check form-switch mb-3">
+          <input id="policyReviewAll" v-model="reelPolicy.requireManualReviewAll" type="checkbox" class="form-check-input" />
+          <label for="policyReviewAll" class="form-check-label">{{ t('admin.manualReviewAllLabel') }}</label>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-5">
+            <label class="form-label small fw-semibold">{{ t('admin.enforcementModeLabel') }}</label>
+            <select v-model="reelPolicy.enforcementMode" class="form-select form-select-sm">
+              <option value="block">{{ t('admin.modeBlock') }}</option>
+              <option value="review">{{ t('admin.modeReview') }}</option>
+            </select>
+          </div>
+          <div class="col-md-7">
+            <label class="form-label small fw-semibold">{{ t('admin.customKeywordsLabel') }}</label>
+            <input
+              v-model="customKeywordsInput"
+              type="text"
+              class="form-control form-control-sm"
+              :placeholder="t('admin.customKeywordsPlaceholder')"
+            />
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-sm veylo-btn-primary px-4" @click="saveReelPolicy">
+          {{ t('admin.savePolicyBtn') }}
+        </button>
       </div>
     </div>
 
@@ -232,6 +319,7 @@ const adminTabIds = [
   'overview',
   'users',
   'identities',
+  'reels',
   'posts',
   'comments',
   'reports',
@@ -249,6 +337,15 @@ const users = ref([]);
 const identities = ref([]);
 const reports = ref([]);
 const flags = ref({});
+const reelPolicy = ref({
+  blockNudityAndPorn: true,
+  blockDanceContent: true,
+  enforcementMode: 'block',
+  requireManualReviewAll: false,
+  customBlockedKeywords: [],
+  visionModerationThreshold: 0.7,
+});
+const customKeywordsInput = ref('');
 const auditLogs = ref([]);
 const contentRows = ref([]);
 
@@ -277,8 +374,15 @@ async function loadSection() {
     const { data } = await api.get('/admin/reports');
     reports.value = data.data;
   } else if (s === 'settings') {
-    const { data } = await api.get('/admin/settings/flags');
-    flags.value = data.data;
+    const [flagsRes, policyRes] = await Promise.all([
+      api.get('/admin/settings/flags'),
+      api.get('/admin/settings/reel-policy'),
+    ]);
+    flags.value = flagsRes.data.data;
+    if (policyRes.data?.data) {
+      reelPolicy.value = { ...reelPolicy.value, ...policyRes.data.data };
+      customKeywordsInput.value = (policyRes.data.data.customBlockedKeywords || []).join(', ');
+    }
   } else if (s === 'audit-logs') {
     const { data } = await api.get('/admin/audit-logs');
     auditLogs.value = data.data;
@@ -313,6 +417,32 @@ async function toggleFlag(flag, enabled) {
   const { data } = await api.patch('/admin/settings/flags', { flag, enabled });
   flags.value = data.data;
   store.dispatch('ui/notify', { message: t('admin.flagUpdatedToast', { flag }), variant: 'info' });
+}
+
+async function saveReelPolicy() {
+  const customBlockedKeywords = customKeywordsInput.value
+    .split(',')
+    .map((k) => k.trim().toLowerCase())
+    .filter(Boolean);
+  const { data } = await api.patch('/admin/settings/reel-policy', {
+    blockNudityAndPorn: reelPolicy.value.blockNudityAndPorn,
+    blockDanceContent: reelPolicy.value.blockDanceContent,
+    enforcementMode: reelPolicy.value.enforcementMode,
+    requireManualReviewAll: reelPolicy.value.requireManualReviewAll,
+    customBlockedKeywords,
+  });
+  reelPolicy.value = { ...reelPolicy.value, ...data.data };
+  customKeywordsInput.value = (data.data.customBlockedKeywords || []).join(', ');
+  store.dispatch('ui/notify', { message: t('admin.policySavedToast'), variant: 'success' });
+}
+
+async function moderateReel(reelId, decision) {
+  await api.patch(`/admin/reels/${reelId}/moderate`, { decision });
+  await loadSection();
+  store.dispatch('ui/notify', {
+    message: t('admin.reelModDecisionToast', { decision: t(`admin.reelStatuses.${decision}`) }),
+    variant: decision === 'approved' ? 'success' : 'warning',
+  });
 }
 
 watch(section, loadSection);
