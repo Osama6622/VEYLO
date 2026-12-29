@@ -661,4 +661,76 @@ describe('VEYLO Core Security, Identity & Privacy Test Suite', () => {
     expect(fbRes.status).toBe(200);
     expect(fbRes.body.data).toEqual({ recorded: true, rating: 'helpful' });
   });
+
+  it('14. Supports Reel comments, save/unsave toggle, share count, viewer state hydration, and /explore/suggest typeahead', async () => {
+    const creator = await registerUser({ username: `reel_creator_${Date.now().toString(36)}` });
+    const viewer = await registerUser();
+
+    const reelRes = await request(app)
+      .post('/api/v1/reels')
+      .set('Authorization', `Bearer ${creator.token}`)
+      .send({
+        videoUrl: 'https://example.com/sample-reel.mp4',
+        caption: 'Phase 5 vertical reel #veylo_phase5 #design',
+        audioTitle: 'Ambient Synth',
+      });
+    expect(reelRes.status).toBe(201);
+    const reelId = reelRes.body.data._id;
+
+    // Comment on reel
+    const commentRes = await request(app)
+      .post(`/api/v1/reels/${reelId}/comments`)
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ content: 'Great vertical player!' });
+    expect(commentRes.status).toBe(201);
+    expect(commentRes.body.data.content).toBe('Great vertical player!');
+
+    const listComments = await request(app).get(`/api/v1/reels/${reelId}/comments`);
+    expect(listComments.status).toBe(200);
+    expect(listComments.body.data.length).toBe(1);
+
+    // Like, save & share
+    const likeRes = await request(app)
+      .post(`/api/v1/reels/${reelId}/like`)
+      .set('Authorization', `Bearer ${viewer.token}`);
+    expect(likeRes.body.data.liked).toBe(true);
+
+    const saveRes = await request(app)
+      .post(`/api/v1/reels/${reelId}/save`)
+      .set('Authorization', `Bearer ${viewer.token}`);
+    expect(saveRes.body.data).toEqual({ saved: true, savesCount: 1 });
+
+    const shareRes = await request(app).post(`/api/v1/reels/${reelId}/share`);
+    expect(shareRes.body.data.sharesCount).toBe(1);
+
+    // GET /reels hydrates viewerLiked and viewerSaved
+    const feedRes = await request(app)
+      .get('/api/v1/reels')
+      .set('Authorization', `Bearer ${viewer.token}`);
+    const hydrated = feedRes.body.data.find((r) => r._id === reelId);
+    expect(hydrated.viewerLiked).toBe(true);
+    expect(hydrated.viewerSaved).toBe(true);
+    expect(hydrated.stats.commentsCount).toBe(1);
+    expect(hydrated.stats.sharesCount).toBe(1);
+
+    // Unsave toggles cleanly back to 0
+    const unsaveRes = await request(app)
+      .post(`/api/v1/reels/${reelId}/save`)
+      .set('Authorization', `Bearer ${viewer.token}`);
+    expect(unsaveRes.body.data).toEqual({ saved: false, savesCount: 0 });
+
+    // Mention typeahead endpoint
+    const mentionSuggest = await request(app).get('/api/v1/explore/suggest?type=mention&q=reel_creator_');
+    expect(mentionSuggest.status).toBe(200);
+    expect(mentionSuggest.body.data.some((u) => u.username === creator.user.username)).toBe(true);
+
+    // Hashtag typeahead endpoint (create post with hashtag first)
+    await request(app)
+      .post('/api/v1/posts')
+      .set('Authorization', `Bearer ${creator.token}`)
+      .send({ content: 'Testing suggest #veylo_suggest_tag' });
+    const tagSuggest = await request(app).get('/api/v1/explore/suggest?type=hashtag&q=veylo_suggest');
+    expect(tagSuggest.status).toBe(200);
+    expect(tagSuggest.body.data.some((t) => t.tag === 'veylo_suggest_tag')).toBe(true);
+  });
 });

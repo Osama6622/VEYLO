@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
 import MediaDropzone from '@/components/common/MediaDropzone.vue';
+import RichText from '@/components/common/RichText.vue';
+import MediaLightbox from '@/components/common/MediaLightbox.vue';
+import { parseRichTextSegments } from '@/helpers/richText';
 import VeyloLogo from '@/components/common/VeyloLogo.vue';
 import AppShell from '@/components/layout/AppShell.vue';
 import PostComposer from '@/components/posts/PostComposer.vue';
@@ -20,6 +23,7 @@ import IdentityVerificationView from '@/views/auth/IdentityVerificationView.vue'
 import SettingsView from '@/views/settings/SettingsView.vue';
 import NotificationsView from '@/views/social/NotificationsView.vue';
 import MessagingView from '@/views/social/MessagingView.vue';
+import ReelsView from '@/views/social/ReelsView.vue';
 import store from '@/store';
 import router from '@/router';
 import api from '@/services/api';
@@ -463,8 +467,9 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
     });
     await flushPromises();
 
-    // Open 5-reaction picker and select Insightful
-    await wrapper.find('.veylo-reaction-trigger').trigger('click');
+    // No click-only chevron trigger; hovering opens the 5-reaction picker cleanly
+    expect(wrapper.find('.veylo-reaction-trigger').exists()).toBe(false);
+    await wrapper.find('.veylo-reaction-anchor').trigger('mouseenter');
     await flushPromises();
     expect(wrapper.findAll('.veylo-reaction-option').length).toBe(5);
     await wrapper.find('[data-reaction="insightful"]').trigger('click');
@@ -633,6 +638,175 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
 
     wrapper.unmount();
     postSpy.mockRestore();
+    store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('parses and renders English and Arabic #hashtags and @mentions safely in RichText', () => {
+    const segments = parseRichTextSegments('Hello @tariq_dev check #veylo and #التقنية mail@example.com');
+    expect(segments.some((s) => s.type === 'mention' && s.value === 'tariq_dev')).toBe(true);
+    expect(segments.some((s) => s.type === 'hashtag' && s.value === 'veylo')).toBe(true);
+    expect(segments.some((s) => s.type === 'hashtag' && s.value === 'التقنية')).toBe(true);
+    expect(segments.some((s) => s.type === 'mention' && s.value === 'example')).toBe(false);
+
+    const wrapper = mount(RichText, {
+      props: { text: 'Welcome @layla #design' },
+      global: { plugins: [router] },
+    });
+    const links = wrapper.findAll('a');
+    expect(links.length).toBe(2);
+    expect(links[0].attributes('href')).toContain('/profile/layla');
+    expect(links[1].attributes('href')).toContain('/search');
+  });
+
+  it('opens MediaLightbox, navigates images, and closes cleanly', async () => {
+    const wrapper = mount(MediaLightbox, {
+      props: {
+        show: true,
+        images: [
+          { url: 'https://example.com/1.jpg', alt: 'First' },
+          { url: 'https://example.com/2.jpg', alt: 'Second' },
+        ],
+        startIndex: 0,
+      },
+      global: { plugins: [store] },
+    });
+    await flushPromises();
+    expect(document.body.textContent).toContain('1 / 2');
+
+    document.body.querySelector('button[aria-label="Next image"]').click();
+    await flushPromises();
+    expect(document.body.textContent).toContain('2 / 2');
+
+    document.body.querySelector('button[aria-label="Close viewer"]').click();
+    await flushPromises();
+    expect(wrapper.emitted('close')).toBeTruthy();
+    wrapper.unmount();
+  });
+
+  it('restores and clears auto-saved drafts in PostComposer', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    localStorage.setItem(
+      'veylo_draft_home',
+      JSON.stringify({ content: 'Saved draft insight #veylo', visibility: 'public' })
+    );
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { owned: [] } } });
+
+    const wrapper = mount(PostComposer, {
+      global: { plugins: [store] },
+    });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Draft restored');
+    expect(wrapper.find('textarea').element.value).toBe('Saved draft insight #veylo');
+
+    const clearBtn = wrapper.findAll('button').find((b) => b.text().includes('Clear draft'));
+    await clearBtn.trigger('click');
+    await flushPromises();
+    expect(localStorage.getItem('veylo_draft_home')).toBeNull();
+    expect(wrapper.find('textarea').element.value).toBe('');
+
+    getSpy.mockRestore();
+    wrapper.unmount();
+  });
+
+  it('renders vertical Reels player with comments drawer and save toggle', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u_r1', fullName: 'Tariq', username: 'tariq', role: 'verified', isVerifiedHuman: true },
+      accessToken: 'tok_test',
+    });
+
+    const getSpy = vi.spyOn(api, 'get').mockImplementation((url) => {
+      if (url === '/reels') {
+        return Promise.resolve({
+          data: {
+            data: [
+              {
+                _id: 'reel_1',
+                author: { _id: 'u_c', username: 'layla', isVerifiedHuman: true },
+                videoUrl: 'https://example.com/r.mp4',
+                caption: 'Vertical reel #veylo',
+                audioTitle: 'Original Audio',
+                viewerLiked: false,
+                viewerSaved: false,
+                stats: { likesCount: 2, commentsCount: 0, savesCount: 0, sharesCount: 0 },
+              },
+            ],
+          },
+        });
+      }
+      if (url === '/reels/reel_1/comments') {
+        return Promise.resolve({ data: { data: [] } });
+      }
+      if (url.startsWith('/notifications')) {
+        return Promise.resolve({ data: { data: { items: [], unreadCount: 0 } } });
+      }
+      return Promise.resolve({ data: { data: { totalUnread: 0 } } });
+    });
+
+    const postSpy = vi.spyOn(api, 'post').mockResolvedValue({
+      data: { data: { saved: true, savesCount: 1 } },
+    });
+
+    const wrapper = mount(ReelsView, {
+      global: { plugins: [store, router] },
+    });
+    await flushPromises();
+
+    expect(wrapper.find('.veylo-reels-snap').exists()).toBe(true);
+    expect(wrapper.text()).toContain('@layla');
+
+    await wrapper.find('button[title="Save Reel"]').trigger('click');
+    await flushPromises();
+    expect(postSpy).toHaveBeenCalledWith('/reels/reel_1/save');
+
+    wrapper.unmount();
+    getSpy.mockRestore();
+    postSpy.mockRestore();
+    store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('renders mobile bottom navigation and live instant header search in AppShell', async () => {
+    vi.useFakeTimers();
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u_nav1', fullName: 'Tariq', username: 'tariq', role: 'verified', isVerifiedHuman: true },
+      accessToken: 'tok_test',
+    });
+
+    const getSpy = vi.spyOn(api, 'get').mockImplementation((url) => {
+      if (url === '/explore/search') {
+        return Promise.resolve({
+          data: {
+            data: {
+              people: [{ _id: 'p1', fullName: 'Layla Hassan', username: 'layla' }],
+              hashtags: [{ tag: 'veylo', postsCount: 10 }],
+              groups: [],
+              knowledge: [],
+            },
+          },
+        });
+      }
+      return Promise.resolve({ data: { data: { items: [], unreadCount: 0, totalUnread: 0 } } });
+    });
+
+    const wrapper = mount(AppShell, {
+      global: { plugins: [store, router] },
+    });
+
+    expect(wrapper.find('.veylo-mobile-nav').exists()).toBe(true);
+    const input = wrapper.find('input[type="search"]');
+    await input.setValue('layla');
+    await input.trigger('input');
+    vi.advanceTimersByTime(250);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Layla Hassan');
+    expect(wrapper.text()).toContain('#veylo');
+
+    wrapper.unmount();
+    getSpy.mockRestore();
+    vi.useRealTimers();
     store.commit('auth/CLEAR_AUTH');
   });
 });

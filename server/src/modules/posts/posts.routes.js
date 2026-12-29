@@ -197,6 +197,13 @@ router.post(
         populate: { path: 'author', select: 'fullName username avatarUrl isVerifiedHuman' },
       });
 
+    if (populated && populated.visibility === 'public') {
+      req.app.get('io')?.emit('post:new', {
+        post: populated,
+        authorId: String(req.user._id),
+      });
+    }
+
     res.status(201).json({ success: true, data: populated });
   })
 );

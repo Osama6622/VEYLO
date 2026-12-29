@@ -1,5 +1,11 @@
 @use './tokens.scss';
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 body {
   background-color: var(--veylo-bg);
   color: var(--veylo-text);
@@ -8,7 +14,13 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-html[dir='rtl'] body {
+html[dir='rtl'] html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+body {
   font-family: 'IBM Plex Sans Arabic', 'Inter', system-ui, sans-serif;
 }
 
@@ -98,6 +110,11 @@ h1, h2, h3, h4, h5, .veylo-display {
   gap: 0.45rem;
   overflow-x: auto;
   padding-bottom: 4px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.veylo-pill-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .veylo-pill {

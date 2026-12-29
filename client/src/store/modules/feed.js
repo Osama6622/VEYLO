@@ -4,6 +4,7 @@ export default {
   namespaced: true,
   state: () => ({
     items: [],
+    pendingNewPosts: [],
     feedType: 'for_you',
     nextCursor: null,
     hasMore: true,
@@ -19,7 +20,21 @@ export default {
       state.chronologicalOnly = Boolean(chronologicalOnly);
     },
     PREPEND_POST(state, post) {
+      if (!post || state.items.some((p) => p._id === post._id)) return;
       state.items = [post, ...state.items];
+    },
+    QUEUE_NEW_POST(state, post) {
+      if (!post?._id) return;
+      if (state.items.some((p) => p._id === post._id)) return;
+      if (state.pendingNewPosts.some((p) => p._id === post._id)) return;
+      state.pendingNewPosts = [post, ...state.pendingNewPosts].slice(0, 50);
+    },
+    FLUSH_PENDING_POSTS(state) {
+      if (state.pendingNewPosts.length === 0) return;
+      const existing = new Set(state.items.map((p) => p._id));
+      const fresh = state.pendingNewPosts.filter((p) => !existing.has(p._id));
+      state.items = [...fresh, ...state.items];
+      state.pendingNewPosts = [];
     },
     REMOVE_POST(state, postId) {
       state.items = state.items.filter((p) => p._id !== postId);
@@ -61,6 +76,9 @@ export default {
     async deletePost({ commit }, postId) {
       await api.delete(`/posts/${postId}`);
       commit('REMOVE_POST', postId);
+    },
+    flushPendingPosts({ commit }) {
+      commit('FLUSH_PENDING_POSTS');
     },
   },
 };

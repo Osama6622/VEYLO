@@ -7,7 +7,14 @@
         :class="{ 'veylo-avatar-verified': user?.isVerifiedHuman }"
         alt=""
       />
-      <div class="flex-grow-1">
+      <div class="flex-grow-1 position-relative">
+        <div v-if="draftRestored" class="d-flex align-items-center justify-content-between small mb-2 px-2 py-1 rounded" style="background: var(--veylo-surface-2)">
+          <span class="veylo-text-muted"><i class="bi bi-file-earmark-check text-primary me-1"></i> {{ t('composer.draftRestored') }}</span>
+          <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" @click="clearDraft">
+            {{ t('composer.clearDraft') }}
+          </button>
+        </div>
+
         <input
           v-if="postType === 'article'"
           v-model="articleTitle"
@@ -16,11 +23,49 @@
           :placeholder="t('composer.articleHeadline')"
         />
         <textarea
+          ref="textareaRef"
           v-model="content"
           rows="3"
           class="form-control border-0 mb-2"
           :placeholder="t('feed.placeholder')"
+          @input="handleCursorSuggest"
+          @click="handleCursorSuggest"
+          @keydown.esc="closeSuggestions"
         ></textarea>
+
+        <!-- @mention / #hashtag Typeahead Dropdown -->
+        <div
+          v-if="suggestions.length > 0 && suggestType"
+          class="veylo-card shadow-sm border p-1 mb-2 position-absolute w-100"
+          style="z-index: 1020; max-width: 320px"
+        >
+          <div class="small fw-semibold px-2 py-1 veylo-text-muted">
+            {{ suggestType === 'mention' ? t('composer.mentionSuggestions') : t('composer.hashtagSuggestions') }}
+          </div>
+          <button
+            v-for="item in suggestions"
+            :key="suggestType === 'mention' ? item._id : item.tag"
+            type="button"
+            class="btn btn-sm w-100 text-start d-flex align-items-center gap-2 veylo-btn-ghost border-0 rounded-2 px-2 py-1"
+            @mousedown.prevent="applySuggestion(item)"
+          >
+            <template v-if="suggestType === 'mention'">
+              <img
+                :src="item.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${item.username}`"
+                class="veylo-avatar"
+                style="width: 24px; height: 24px"
+                alt=""
+              />
+              <span class="fw-semibold">{{ item.fullName }}</span>
+              <span class="small veylo-text-muted">@{{ item.username }}</span>
+            </template>
+            <template v-else>
+              <i class="bi bi-hash text-primary"></i>
+              <span class="fw-semibold">{{ item.tag }}</span>
+              <span class="small veylo-text-muted ms-auto">{{ item.postsCount }}</span>
+            </template>
+          </button>
+        </div>
 
         <!-- Poll Builder -->
         <div v-if="showPoll" class="p-2 rounded mb-2" style="background: var(--veylo-surface-2)">
@@ -92,7 +137,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useStore } from 'vuex';
 import api from '@/services/api';
 import MediaDropzone from '@/components/common/MediaDropzone.vue';
@@ -106,7 +151,9 @@ const emit = defineEmits(['created']);
 const store = useStore();
 const { t } = useI18n();
 const user = computed(() => store.state.auth.user);
+const draftKey = computed(() => `veylo_draft_${props.groupId || 'home'}`);
 
+const textareaRef = ref(null);
 const content = ref('');
 const articleTitle = ref('');
 const postType = ref('text');
@@ -120,8 +167,143 @@ const showMedia = ref(false);
 const mediaUrl = ref('');
 const selectedFile = ref(null);
 const submitting = ref(false);
+const draftRestored = ref(false);
+
+const suggestType = ref('');
+const suggestRange = ref(null);
+const suggestions = ref([]);
+let suggestTimer = null;
+let hydratingDraft = true;
+
+watch(
+  [content, articleTitle, postType, pollQuestion, pollOptions, visibility],
+  () => {
+    if (hydratingDraft) return;
+    const hasData =
+      content.value.trim() ||
+      articleTitle.value.trim() ||
+      pollQuestion.value.trim();
+    if (!hasData) {
+      localStorage.removeItem(draftKey.value);
+      return;
+    }
+    try {
+      localStorage.setItem(
+        draftKey.value,
+        JSON.stringify({
+          content: content.value,
+          articleTitle: articleTitle.value,
+          postType: postType.value,
+          pollQuestion: pollQuestion.value,
+          pollOptions: pollOptions.value,
+          visibility: visibility.value,
+        })
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  },
+  { deep: true }
+);
+
+function restoreDraft() {
+  try {
+    const raw = localStorage.getItem(draftKey.value);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed.content || parsed.articleTitle || parsed.pollQuestion) {
+      content.value = parsed.content || '';
+      articleTitle.value = parsed.articleTitle || '';
+      postType.value = parsed.postType || 'text';
+      pollQuestion.value = parsed.pollQuestion || '';
+      if (Array.isArray(parsed.pollOptions) && parsed.pollOptions.length >= 2) {
+        pollOptions.value = parsed.pollOptions;
+      }
+      if (parsed.pollQuestion) showPoll.value = true;
+      if (parsed.visibility && !props.groupId) visibility.value = parsed.visibility;
+      draftRestored.value = true;
+    }
+  } catch {
+    localStorage.removeItem(draftKey.value);
+  }
+}
+
+function clearDraft() {
+  content.value = '';
+  articleTitle.value = '';
+  postType.value = 'text';
+  pollQuestion.value = '';
+  pollOptions.value = ['', ''];
+  showPoll.value = false;
+  draftRestored.value = false;
+  localStorage.removeItem(draftKey.value);
+}
+
+function closeSuggestions() {
+  suggestType.value = '';
+  suggestRange.value = null;
+  suggestions.value = [];
+}
+
+function handleCursorSuggest() {
+  const el = textareaRef.value;
+  if (!el) return closeSuggestions();
+  const cursor = el.selectionStart ?? content.value.length;
+  const before = content.value.slice(0, cursor);
+
+  const mentionMatch = before.match(/(?:^|\s)@([A-Za-z0-9_]{1,25})$/);
+  const hashtagMatch = before.match(/(?:^|\s)#([\p{L}\p{N}_]{1,25})$/u);
+
+  let nextType = '';
+  let query = '';
+  let start = 0;
+
+  if (mentionMatch) {
+    nextType = 'mention';
+    query = mentionMatch[1];
+    start = cursor - query.length - 1;
+  } else if (hashtagMatch) {
+    nextType = 'hashtag';
+    query = hashtagMatch[1];
+    start = cursor - query.length - 1;
+  } else {
+    return closeSuggestions();
+  }
+
+  suggestType.value = nextType;
+  suggestRange.value = { start, end: cursor };
+
+  clearTimeout(suggestTimer);
+  suggestTimer = setTimeout(async () => {
+    try {
+      const { data } = await api.get('/explore/suggest', {
+        params: { type: nextType, q: query },
+      });
+      if (suggestType.value === nextType) {
+        suggestions.value = data.data || [];
+      }
+    } catch {
+      suggestions.value = [];
+    }
+  }, 180);
+}
+
+function applySuggestion(item) {
+  if (!suggestRange.value) return;
+  const insertion = suggestType.value === 'mention' ? `@${item.username} ` : `#${item.tag} `;
+  const { start, end } = suggestRange.value;
+  content.value = content.value.slice(0, start) + insertion + content.value.slice(end);
+  closeSuggestions();
+  const nextCursor = start + insertion.length;
+  setTimeout(() => {
+    textareaRef.value?.focus();
+    textareaRef.value?.setSelectionRange(nextCursor, nextCursor);
+  }, 0);
+}
 
 onMounted(async () => {
+  restoreDraft();
+  hydratingDraft = false;
   try {
     const { data } = await api.get('/circles');
     circles.value = data.data.owned || [];
@@ -129,6 +311,10 @@ onMounted(async () => {
   } catch {
     // ignore
   }
+});
+
+onUnmounted(() => {
+  clearTimeout(suggestTimer);
 });
 
 async function submitPost() {
@@ -161,14 +347,11 @@ async function submitPost() {
     }
 
     const created = await store.dispatch('feed/createPost', payload);
-    content.value = '';
-    articleTitle.value = '';
-    pollQuestion.value = '';
-    pollOptions.value = ['', ''];
-    showPoll.value = false;
+    clearDraft();
     showMedia.value = false;
     mediaUrl.value = '';
     selectedFile.value = null;
+    closeSuggestions();
     store.dispatch('ui/notify', { message: t('composer.publishedToast'), variant: 'success' });
     emit('created', created);
   } catch (err) {

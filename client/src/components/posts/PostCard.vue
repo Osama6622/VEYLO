@@ -75,7 +75,9 @@
     <h5 v-if="localArticleTitle" class="fw-bold mb-2">{{ localArticleTitle }}</h5>
 
     <!-- Body Content -->
-    <p class="mb-2" style="white-space: pre-wrap; line-height: 1.55">{{ displayedText }}</p>
+    <p class="mb-2" style="white-space: pre-wrap; line-height: 1.55">
+      <RichText :text="displayedText" />
+    </p>
 
     <!-- Universal Language indicator (never overwrites original) -->
     <div v-if="translatedText" class="small veylo-text-muted mb-2 d-flex flex-wrap align-items-center gap-2">
@@ -114,9 +116,11 @@
             v-if="m.kind === 'image'"
             :src="m.url"
             class="img-fluid rounded-3 w-100"
-            style="max-height: 420px; object-fit: cover"
+            style="max-height: 420px; object-fit: cover; cursor: zoom-in"
             loading="lazy"
             :alt="t('post.attachmentAlt')"
+            :title="t('post.openLightbox')"
+            @click="openLightbox(m.url)"
           />
           <video v-else-if="m.kind === 'video'" :src="m.url" controls class="w-100 rounded-3" style="max-height: 420px"></video>
         </div>
@@ -158,50 +162,47 @@
     <!-- Action Bar -->
     <div class="d-flex flex-wrap align-items-center justify-content-between pt-2 border-top gap-2" style="border-color: var(--veylo-border) !important">
       <div class="d-flex align-items-center gap-2">
-        <!-- 5-Reaction Picker -->
+        <!-- 5-Reaction Hover Picker -->
         <div
-          class="position-relative d-inline-flex align-items-center"
-          @mouseenter="showReactionPicker = true"
-          @mouseleave="showReactionPicker = false"
+          class="veylo-reaction-anchor position-relative d-inline-flex align-items-center"
+          @mouseenter="openReactionPicker"
+          @mouseleave="scheduleCloseReactionPicker"
+          @focusin="openReactionPicker"
+          @focusout="scheduleCloseReactionPicker"
         >
-          <div class="btn-group btn-group-sm" role="group">
-            <button
-              type="button"
-              class="btn btn-sm veylo-btn-ghost d-inline-flex align-items-center gap-1"
-              :class="{ 'text-primary border-primary': Boolean(viewerReaction) }"
-              @click="setReaction(viewerReaction || 'like')"
-            >
-              <i :class="activeReactionMeta.iconClass"></i>
-              <span v-if="viewerReaction" class="small">{{ t(activeReactionMeta.labelKey) }}</span>
-              <span v-if="!hideCounters">{{ likesCount }}</span>
-            </button>
-            <button
-              type="button"
-              class="btn btn-sm veylo-btn-ghost px-1 veylo-reaction-trigger"
-              :title="t('post.chooseReaction')"
-              @click.stop="showReactionPicker = !showReactionPicker"
-            >
-              <i class="bi bi-chevron-up" style="font-size: 0.65rem"></i>
-            </button>
-          </div>
+          <button
+            type="button"
+            class="btn btn-sm veylo-btn-ghost d-inline-flex align-items-center gap-1"
+            :class="{ 'text-primary border-primary': Boolean(viewerReaction) }"
+            :aria-label="t('post.chooseReaction')"
+            @click="setReaction(viewerReaction || 'like')"
+          >
+            <i :class="activeReactionMeta.iconClass"></i>
+            <span v-if="viewerReaction" class="small">{{ t(activeReactionMeta.labelKey) }}</span>
+            <span v-if="!hideCounters">{{ likesCount }}</span>
+          </button>
 
           <div
             v-if="showReactionPicker"
-            class="veylo-reaction-picker veylo-card position-absolute bottom-100 start-0 mb-1 px-2 py-1 d-flex align-items-center gap-1 shadow"
-            style="z-index: 1050"
+            class="veylo-reaction-popover"
+            @mouseenter="openReactionPicker"
+            @mouseleave="scheduleCloseReactionPicker"
           >
-            <button
-              v-for="r in REACTION_TYPES"
-              :key="r.id"
-              type="button"
-              class="btn btn-sm border-0 p-1 px-2 rounded-pill veylo-reaction-option"
-              :class="{ 'bg-primary-subtle': viewerReaction === r.id }"
-              :title="t(r.labelKey)"
-              :data-reaction="r.id"
-              @click.stop="setReaction(r.id)"
-            >
-              <i :class="reactionIconClass(r.id)"></i>
-            </button>
+            <div class="veylo-reaction-picker veylo-card px-2 py-1 d-flex align-items-center gap-1 shadow">
+              <button
+                v-for="r in REACTION_TYPES"
+                :key="r.id"
+                type="button"
+                class="btn btn-sm border-0 p-1 px-2 rounded-pill veylo-reaction-option d-inline-flex align-items-center justify-content-center"
+                :class="{ 'bg-primary-subtle': viewerReaction === r.id }"
+                :title="t(r.labelKey)"
+                :aria-label="t(r.labelKey)"
+                :data-reaction="r.id"
+                @click.stop="setReaction(r.id)"
+              >
+                <i :class="reactionIconClass(r.id)"></i>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -284,7 +285,7 @@
                 <HumanIdBadge :verified="c.author?.isVerifiedHuman" compact />
                 <span class="veylo-text-muted">@{{ c.author?.username }}</span>
               </div>
-              <div class="mt-1">{{ c.content }}</div>
+              <div class="mt-1"><RichText :text="c.content" /></div>
               <div class="d-flex align-items-center gap-3 mt-1 veylo-text-muted">
                 <button
                   type="button"
@@ -336,7 +337,7 @@
                 <HumanIdBadge :verified="r.author?.isVerifiedHuman" compact />
                 <span class="veylo-text-muted">@{{ r.author?.username }}</span>
               </div>
-              <div class="mt-1">{{ r.content }}</div>
+              <div class="mt-1"><RichText :text="r.content" /></div>
               <div class="d-flex align-items-center gap-3 mt-1 veylo-text-muted">
                 <button
                   type="button"
@@ -512,6 +513,13 @@
       </div>
     </div>
   </Teleport>
+
+  <MediaLightbox
+    :show="lightboxOpen"
+    :images="lightboxImages"
+    :start-index="lightboxIndex"
+    @close="lightboxOpen = false"
+  />
 </template>
 
 <script setup>
@@ -520,6 +528,8 @@ import { useStore } from 'vuex';
 import { useRoute, useRouter } from 'vue-router';
 import api from '@/services/api';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
+import RichText from '@/components/common/RichText.vue';
+import MediaLightbox from '@/components/common/MediaLightbox.vue';
 import { REACTION_TYPES } from '@/constants';
 import { useI18n } from '@/composables/useI18n';
 
@@ -590,6 +600,20 @@ const showHistoryModal = ref(false);
 const showDeleteConfirm = ref(false);
 const deleting = ref(false);
 const isDeletedLocal = ref(false);
+
+const lightboxOpen = ref(false);
+const lightboxIndex = ref(0);
+const lightboxImages = computed(() =>
+  (props.post.media || [])
+    .filter((m) => m.kind === 'image' && m.url)
+    .map((m) => ({ url: m.url, alt: t('post.attachmentAlt') }))
+);
+
+function openLightbox(url) {
+  const idx = lightboxImages.value.findIndex((img) => img.url === url);
+  lightboxIndex.value = idx >= 0 ? idx : 0;
+  lightboxOpen.value = true;
+}
 
 const displayedText = computed(() =>
   showTranslated.value && translatedText.value ? translatedText.value : localContent.value
@@ -841,6 +865,24 @@ async function confirmDelete() {
   }
 }
 
+let reactionCloseTimer = null;
+
+function openReactionPicker() {
+  if (reactionCloseTimer) {
+    clearTimeout(reactionCloseTimer);
+    reactionCloseTimer = null;
+  }
+  showReactionPicker.value = true;
+}
+
+function scheduleCloseReactionPicker() {
+  if (reactionCloseTimer) clearTimeout(reactionCloseTimer);
+  reactionCloseTimer = setTimeout(() => {
+    showReactionPicker.value = false;
+    reactionCloseTimer = null;
+  }, 180);
+}
+
 onMounted(() => {
   if (props.defaultShowComments) {
     toggleComments();
@@ -849,15 +891,30 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  if (reactionCloseTimer) clearTimeout(reactionCloseTimer);
   window.removeEventListener('keydown', handleEscapeKey);
 });
 </script>
 
 <style scoped>
+.veylo-reaction-popover {
+  position: absolute;
+  bottom: 100%;
+  inset-inline-start: 0;
+  padding-bottom: 8px;
+  z-index: 1050;
+}
+.veylo-reaction-picker {
+  border-radius: 999px;
+  white-space: nowrap;
+}
 .veylo-reaction-option {
-  transition: transform 0.12s ease;
+  width: 34px;
+  height: 34px;
+  font-size: 1.05rem;
+  transition: transform 0.14s ease, background 0.14s ease;
 }
 .veylo-reaction-option:hover {
-  transform: scale(1.22);
+  transform: scale(1.24) translateY(-2px);
 }
 </style>

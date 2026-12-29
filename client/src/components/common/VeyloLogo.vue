@@ -12,7 +12,7 @@
       <path d="M17 19L30.2 46.5C30.9 48 33.1 48 33.8 46.5L47 19" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
       <circle cx="32" cy="18" r="4" fill="#C7D2FE" />
     </svg>
-    <span v-if="showWordmark" class="veylo-display fw-800 fs-4 veylo-gradient-text" style="letter-spacing: 0.06em">
+    <span v-if="showWordmark" class="veylo-logo-wordmark veylo-display fw-800 fs-4 veylo-gradient-text" style="letter-spacing: 0.06em">
       VEYLO
     </span>
   </span>
@@ -24,3 +24,11 @@ defineProps({
   showWordmark: { type: Boolean, default: true },
 });
 </script>
+
+<style scoped>
+@media (max-width: 575.98px) {
+  .veylo-logo-wordmark {
+    font-size: 1.1rem !important;
+  }
+}
+</style>

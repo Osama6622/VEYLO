@@ -1,5 +1,5 @@
 import express from 'express';
-import { Reel, Reaction } from '../../models/index.js';
+import { Reel, ReelSave, Reaction, Comment } from '../../models/index.js';
 import { authenticate, optionalAuth } from '../../middleware/auth.middleware.js';
 import { asyncHandler, ApiError } from '../../middleware/error.middleware.js';
 import { upload } from '../../middleware/upload.middleware.js';
@@ -17,7 +17,34 @@ router.get(
     const reels = await Reel.find({ isDeleted: false })
       .sort({ createdAt: -1 })
       .limit(limit)
-      .populate('author', 'fullName username avatarUrl isVerifiedHuman role');
+      .populate('author', 'fullName username avatarUrl isVerifiedHuman role')
+      .lean();
+
+    if (req.user && reels.length > 0) {
+      const reelIds = reels.map((r) => r._id);
+      const [likes, saves] = await Promise.all([
+        Reaction.find({
+          user: req.user._id,
+          targetType: 'reel',
+          targetId: { $in: reelIds },
+        })
+          .select('targetId')
+          .lean(),
+        ReelSave.find({
+          user: req.user._id,
+          reel: { $in: reelIds },
+        })
+          .select('reel')
+          .lean(),
+      ]);
+      const likedSet = new Set(likes.map((l) => String(l.targetId)));
+      const savedSet = new Set(saves.map((s) => String(s.reel)));
+      for (const r of reels) {
+        r.viewerLiked = likedSet.has(String(r._id));
+        r.viewerSaved = savedSet.has(String(r._id));
+      }
+    }
+
     res.json({ success: true, data: reels });
   })
 );
@@ -78,8 +105,16 @@ router.post(
     });
     if (existing) {
       await existing.deleteOne();
-      await Reel.findByIdAndUpdate(req.params.reelId, { $inc: { 'stats.likesCount': -1 } });
-      return res.json({ success: true, data: { liked: false } });
+      const updated = await Reel.findByIdAndUpdate(
+        req.params.reelId,
+        { $inc: { 'stats.likesCount': -1 } },
+        { new: true }
+      );
+      if (updated && updated.stats.likesCount < 0) {
+        updated.stats.likesCount = 0;
+        await updated.save();
+      }
+      return res.json({ success: true, data: { liked: false, likesCount: updated?.stats?.likesCount ?? 0 } });
     }
     await Reaction.create({
       user: req.user._id,
@@ -87,8 +122,95 @@ router.post(
       targetId: req.params.reelId,
       type: 'like',
     });
-    await Reel.findByIdAndUpdate(req.params.reelId, { $inc: { 'stats.likesCount': 1 } });
-    res.json({ success: true, data: { liked: true } });
+    const updated = await Reel.findByIdAndUpdate(
+      req.params.reelId,
+      { $inc: { 'stats.likesCount': 1 } },
+      { new: true }
+    );
+    res.json({ success: true, data: { liked: true, likesCount: updated?.stats?.likesCount ?? 1 } });
+  })
+);
+
+// GET /api/v1/reels/:reelId/comments
+router.get(
+  '/:reelId/comments',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const comments = await Comment.find({ reel: req.params.reelId, isDeleted: false })
+      .sort({ createdAt: 1 })
+      .limit(100)
+      .populate('author', 'fullName username avatarUrl isVerifiedHuman role');
+    res.json({ success: true, data: comments });
+  })
+);
+
+// POST /api/v1/reels/:reelId/comments
+router.post(
+  '/:reelId/comments',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const content = String(req.body?.content || '').trim();
+    if (!content) {
+      throw new ApiError(400, 'Comment content is required', 'EMPTY_COMMENT');
+    }
+    const reel = await Reel.findOne({ _id: req.params.reelId, isDeleted: false });
+    if (!reel) {
+      throw new ApiError(404, 'Reel not found', 'REEL_NOT_FOUND');
+    }
+    const comment = await Comment.create({
+      reel: reel._id,
+      author: req.user._id,
+      content,
+    });
+    await Reel.findByIdAndUpdate(reel._id, { $inc: { 'stats.commentsCount': 1 } });
+    const populated = await Comment.findById(comment._id).populate(
+      'author',
+      'fullName username avatarUrl isVerifiedHuman role'
+    );
+    res.status(201).json({ success: true, data: populated });
+  })
+);
+
+// POST /api/v1/reels/:reelId/save
+router.post(
+  '/:reelId/save',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const reel = await Reel.findOne({ _id: req.params.reelId, isDeleted: false });
+    if (!reel) {
+      throw new ApiError(404, 'Reel not found', 'REEL_NOT_FOUND');
+    }
+    const existing = await ReelSave.findOne({ user: req.user._id, reel: reel._id });
+    if (existing) {
+      await existing.deleteOne();
+      const savesCount = Math.max(0, (reel.stats?.savesCount || 0) - 1);
+      await Reel.findByIdAndUpdate(reel._id, { 'stats.savesCount': savesCount });
+      return res.json({ success: true, data: { saved: false, savesCount } });
+    }
+    await ReelSave.create({ user: req.user._id, reel: reel._id });
+    const updated = await Reel.findByIdAndUpdate(
+      reel._id,
+      { $inc: { 'stats.savesCount': 1 } },
+      { new: true }
+    );
+    res.json({ success: true, data: { saved: true, savesCount: updated?.stats?.savesCount ?? 1 } });
+  })
+);
+
+// POST /api/v1/reels/:reelId/share
+router.post(
+  '/:reelId/share',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const updated = await Reel.findByIdAndUpdate(
+      req.params.reelId,
+      { $inc: { 'stats.sharesCount': 1 } },
+      { new: true }
+    );
+    if (!updated) {
+      throw new ApiError(404, 'Reel not found', 'REEL_NOT_FOUND');
+    }
+    res.json({ success: true, data: { sharesCount: updated.stats?.sharesCount ?? 1 } });
   })
 );
 

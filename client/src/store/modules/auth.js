@@ -16,6 +16,7 @@ export default {
     isAdminOrMod: (state) => ['admin', 'moderator'].includes(state.user?.role),
     isVerifiedHuman: (state) => Boolean(state.user?.isVerifiedHuman),
     hideEngagementCounters: (state) => Boolean(state.settings?.wellbeing?.hideEngagementCounters),
+    disableInfiniteScroll: (state) => Boolean(state.settings?.wellbeing?.disableInfiniteScroll),
   },
   mutations: {
     SET_AUTH(state, { user, accessToken, refreshToken }) {

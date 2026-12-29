@@ -41,6 +41,13 @@ export function connectSocket(token, store = null) {
     }
   });
 
+  socket.on('post:new', (payload) => {
+    if (!boundStore || !payload?.post) return;
+    const myId = String(boundStore.state.auth?.user?.id || '');
+    if (myId && String(payload.authorId) === myId) return;
+    boundStore.commit('feed/QUEUE_NEW_POST', payload.post);
+  });
+
   bindCallSocketListeners(socket);
 
   return socket;

@@ -2,7 +2,8 @@ import mongoose from 'mongoose';
 
 const commentSchema = new mongoose.Schema(
   {
-    post: { type: mongoose.Schema.Types.ObjectId, ref: 'Post', required: true, index: true },
+    post: { type: mongoose.Schema.Types.ObjectId, ref: 'Post', default: null, index: true },
+    reel: { type: mongoose.Schema.Types.ObjectId, ref: 'Reel', default: null, index: true },
     author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     parentComment: { type: mongoose.Schema.Types.ObjectId, ref: 'Comment', default: null, index: true },
     content: { type: String, required: true, maxlength: 2000 },
@@ -16,5 +17,6 @@ const commentSchema = new mongoose.Schema(
 );
 
 commentSchema.index({ post: 1, createdAt: 1 });
+commentSchema.index({ reel: 1, createdAt: 1 });
 
 export const Comment = mongoose.model('Comment', commentSchema);

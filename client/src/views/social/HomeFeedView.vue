@@ -61,6 +61,18 @@
         <!-- Post Composer -->
         <PostComposer />
 
+        <!-- Live Socket.IO New Posts Pill -->
+        <div v-if="pendingNewPosts.length > 0" class="text-center mb-3">
+          <button
+            type="button"
+            class="btn btn-sm veylo-btn-primary rounded-pill px-4 shadow-sm"
+            @click="showNewPosts"
+          >
+            <i class="bi bi-arrow-up-circle me-1"></i>
+            {{ t('feed.newPostsAvailable', { count: pendingNewPosts.length }) }}
+          </button>
+        </div>
+
         <!-- Loading Skeletons -->
         <div v-if="loading && items.length === 0" class="d-flex flex-column gap-3">
           <div v-for="n in 3" :key="n" class="veylo-card p-3">
@@ -78,16 +90,65 @@
           <div>{{ t('feed.emptyFeed') }}</div>
         </div>
 
-        <!-- Cursor Pagination Load More -->
-        <div v-if="hasMore" class="text-center my-3">
+        <!-- Infinite Scroll Sentinel (when enabled in Digital Wellbeing) -->
+        <div v-if="hasMore && !disableInfiniteScroll" ref="infiniteSentinel" class="text-center py-3">
+          <span v-if="loading" class="small veylo-text-muted">
+            <span class="spinner-border spinner-border-sm me-2"></span>{{ t('common.loading') }}
+          </span>
+        </div>
+
+        <!-- Manual Cursor Pagination Load More (when infinite scroll is disabled) -->
+        <div v-else-if="hasMore && disableInfiniteScroll" class="text-center my-3">
+          <div class="small veylo-text-muted mb-2">{{ t('feed.infiniteScrollDisabledNote') }}</div>
           <button class="btn veylo-btn-ghost px-4" :disabled="loading" @click="loadMore">
             {{ loading ? t('common.loading') : t('common.loadMore') }}
           </button>
         </div>
       </div>
 
-      <!-- Right Sidebar: Suggested People & Quick Wellbeing -->
+      <!-- Right Sidebar: Discovery, Suggested People & Quick Wellbeing -->
       <div class="col-xl-4 d-none d-xl-block">
+        <!-- Trending Hashtags -->
+        <div v-if="trendingTags.length > 0" class="veylo-card p-3 mb-3">
+          <h6 class="fw-bold mb-2">
+            <i class="bi bi-fire text-primary me-1"></i> {{ t('feed.trendingTagsTitle') }}
+          </h6>
+          <div class="d-flex flex-wrap gap-2">
+            <router-link
+              v-for="tag in trendingTags"
+              :key="tag._id || tag.tag"
+              :to="{ path: '/search', query: { q: `#${tag.tag}`, type: 'posts' } }"
+              class="badge rounded-pill text-decoration-none px-3 py-2"
+              style="background: var(--veylo-surface-2); color: var(--veylo-text)"
+            >
+              #{{ tag.tag }}
+              <span class="veylo-text-muted ms-1">{{ tag.postsCount }}</span>
+            </router-link>
+          </div>
+        </div>
+
+        <!-- Active Knowledge Rooms -->
+        <div v-if="activeRooms.length > 0" class="veylo-card p-3 mb-3">
+          <h6 class="fw-bold mb-2">
+            <i class="bi bi-mortarboard text-primary me-1"></i> {{ t('feed.activeRoomsTitle') }}
+          </h6>
+          <div class="d-flex flex-column gap-2">
+            <router-link
+              v-for="room in activeRooms"
+              :key="room._id"
+              to="/knowledge"
+              class="p-2 rounded-3 text-decoration-none d-flex justify-content-between align-items-center"
+              style="background: var(--veylo-surface-2); color: var(--veylo-text)"
+            >
+              <span class="small fw-semibold text-truncate">{{ room.title }}</span>
+              <span class="badge bg-primary-subtle text-primary rounded-pill ms-2">
+                {{ t('explore.qaCount', { count: room.contributionsCount || 0 }) }}
+              </span>
+            </router-link>
+          </div>
+        </div>
+
+        <!-- Suggested Verified People -->
         <div class="veylo-card p-3 mb-3">
           <h6 class="fw-bold mb-3">{{ t('feed.suggestedTitle') }}</h6>
           <div v-for="u in suggested" :key="u._id" class="d-flex align-items-center justify-content-between mb-2">
@@ -113,7 +174,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { useStore } from 'vuex';
 import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
@@ -127,18 +188,50 @@ const store = useStore();
 const { t } = useI18n();
 
 const items = computed(() => store.state.feed.items);
+const pendingNewPosts = computed(() => store.state.feed.pendingNewPosts || []);
 const feedType = computed(() => store.state.feed.feedType);
 const loading = computed(() => store.state.feed.loading);
 const hasMore = computed(() => store.state.feed.hasMore);
 const chronologicalOnly = computed(() => store.state.feed.chronologicalOnly);
+const disableInfiniteScroll = computed(() => store.getters['auth/disableInfiniteScroll']);
 
 const showRules = ref(false);
 const suggested = ref([]);
+const trendingTags = ref([]);
+const activeRooms = ref([]);
+const infiniteSentinel = ref(null);
+let scrollObserver = null;
+
 const rules = reactive({
   chronologicalOnly: false,
   disablePersonalizedRecommendations: false,
 });
 const hiddenTopicsInput = ref('');
+
+function setupInfiniteObserver() {
+  scrollObserver?.disconnect();
+  if (
+    typeof IntersectionObserver === 'undefined' ||
+    !infiniteSentinel.value ||
+    disableInfiniteScroll.value
+  ) {
+    return;
+  }
+  scrollObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries[0]?.isIntersecting && hasMore.value && !loading.value) {
+        loadMore();
+      }
+    },
+    { rootMargin: '250px' }
+  );
+  scrollObserver.observe(infiniteSentinel.value);
+}
+
+watch([hasMore, disableInfiniteScroll, () => items.value.length], async () => {
+  await nextTick();
+  setupInfiniteObserver();
+});
 
 onMounted(async () => {
   await store.dispatch('feed/loadFeed', { type: feedType.value, append: false });
@@ -148,12 +241,26 @@ onMounted(async () => {
     rules.disablePersonalizedRecommendations = Boolean(fr.disablePersonalizedRecommendations);
     hiddenTopicsInput.value = (fr.hiddenTopics || []).join(', ');
   }
-  try {
-    const { data } = await api.get('/users/suggested');
-    suggested.value = (data.data || []).slice(0, 5);
-  } catch {
-    // ignore
+
+  const [suggestedRes, exploreRes] = await Promise.allSettled([
+    api.get('/users/suggested'),
+    api.get('/explore'),
+  ]);
+
+  if (suggestedRes.status === 'fulfilled') {
+    suggested.value = (suggestedRes.value.data?.data || []).slice(0, 5);
   }
+  if (exploreRes.status === 'fulfilled') {
+    trendingTags.value = (exploreRes.value.data?.data?.trendingTags || []).slice(0, 8);
+    activeRooms.value = (exploreRes.value.data?.data?.knowledgeRooms || []).slice(0, 3);
+  }
+
+  await nextTick();
+  setupInfiniteObserver();
+});
+
+onUnmounted(() => {
+  scrollObserver?.disconnect();
 });
 
 function switchFeed(type) {
@@ -162,6 +269,11 @@ function switchFeed(type) {
 
 function loadMore() {
   store.dispatch('feed/loadFeed', { type: feedType.value, append: true });
+}
+
+function showNewPosts() {
+  store.dispatch('feed/flushPendingPosts');
+  window.scrollTo?.({ top: 0, behavior: 'smooth' });
 }
 
 async function saveRules() {

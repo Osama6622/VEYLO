@@ -12,7 +12,7 @@ export { Circle } from './Circle.js';
 export { CircleMember } from './CircleMember.js';
 export { Story } from './Story.js';
 export { StoryView } from './StoryView.js';
-export { Reel } from './Reel.js';
+export { Reel, ReelSave } from './Reel.js';
 export { Conversation } from './Conversation.js';
 export { Message } from './Message.js';
 export { Notification } from './Notification.js';

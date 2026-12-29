@@ -129,4 +129,36 @@ router.get(
   })
 );
 
+// GET /api/v1/explore/suggest?type=mention|hashtag&q=
+router.get(
+  '/suggest',
+  optionalAuth,
+  asyncHandler(async (req, res) => {
+    const type = String(req.query.type || 'mention').toLowerCase();
+    const q = String(req.query.q || '').trim().replace(/^[@#]/, '');
+    const regex = q
+      ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+      : null;
+
+    if (type === 'hashtag') {
+      const filter = regex ? { tag: regex } : {};
+      const tags = await Hashtag.find(filter)
+        .sort({ recentCount: -1, postsCount: -1 })
+        .limit(6)
+        .select('tag postsCount recentCount');
+      return res.json({ success: true, data: tags });
+    }
+
+    const userFilter = {
+      status: 'active',
+      ...(regex ? { $or: [{ username: regex }, { fullName: regex }] } : {}),
+    };
+    const users = await User.find(userFilter)
+      .sort({ isVerifiedHuman: -1, 'stats.followersCount': -1 })
+      .limit(6)
+      .select('fullName username avatarUrl isVerifiedHuman');
+    res.json({ success: true, data: users });
+  })
+);
+
 export default router;
