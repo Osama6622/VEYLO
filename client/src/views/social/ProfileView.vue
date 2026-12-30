@@ -29,6 +29,7 @@
           <div class="d-flex align-items-center flex-wrap gap-2">
             <h4 class="fw-bold mb-0">{{ profile.fullName }}</h4>
             <HumanIdBadge :verified="profile.isVerifiedHuman" />
+            <ReputationBadge :reputation="profile.reputation" />
             <span class="badge bg-secondary-subtle text-secondary rounded-pill">{{ t(`profile.accountTypes.${profile.accountType || 'personal'}`) }}</span>
           </div>
           <div class="small veylo-text-muted mb-2">@{{ profile.username }} <span v-if="profile.location">· {{ profile.location }}</span></div>
@@ -43,6 +44,15 @@
             <span v-if="profile.reputation?.enabled">
               <strong>{{ profile.reputation?.score || 0 }}</strong> <span class="veylo-text-muted">{{ t('profile.reputation') }}</span>
             </span>
+          </div>
+
+          <div
+            v-if="profile.reputation?.enabled && profile.reputation?.score > 0"
+            class="d-flex flex-wrap gap-3 small mt-3 pt-2 border-top veylo-text-muted"
+            style="border-color: var(--veylo-border) !important"
+          >
+            <span><i class="bi bi-lightbulb text-primary me-1"></i>{{ t('reputation.impactAnswers', { count: profile.reputation.helpfulAnswers || 0 }) }}</span>
+            <span><i class="bi bi-journal-check text-primary me-1"></i>{{ t('reputation.impactSources', { count: profile.reputation.citedSources || 0 }) }}</span>
           </div>
         </div>
       </div>
@@ -89,6 +99,7 @@ import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
 import PostCard from '@/components/posts/PostCard.vue';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
+import ReputationBadge from '@/components/common/ReputationBadge.vue';
 import { useI18n } from '@/composables/useI18n';
 
 const route = useRoute();

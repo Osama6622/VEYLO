@@ -32,8 +32,12 @@
     </div>
 
     <div class="row g-3">
-      <div v-for="s in stories" :key="s._id" class="col-sm-6 col-md-4 col-xl-3">
-        <div class="veylo-card overflow-hidden h-100 d-flex flex-column">
+      <div v-for="(s, idx) in stories" :key="s._id" class="col-sm-6 col-md-4 col-xl-3">
+        <div
+          class="veylo-card overflow-hidden h-100 d-flex flex-column"
+          style="cursor: pointer"
+          @click="openViewer(idx)"
+        >
           <div
             class="d-flex align-items-center justify-content-center text-white p-3 text-center flex-grow-1"
             :style="{ minHeight: '220px', background: s.mediaUrl ? '#000' : s.backgroundColor || '#4F46E5' }"
@@ -57,6 +61,13 @@
         </div>
       </div>
     </div>
+
+    <StoryViewerModal
+      :show="viewerOpen"
+      :stories="stories"
+      :start-index="viewerStartIndex"
+      @close="viewerOpen = false"
+    />
   </AppShell>
 </template>
 
@@ -67,6 +78,7 @@ import api from '@/services/api';
 import AppShell from '@/components/layout/AppShell.vue';
 import MediaDropzone from '@/components/common/MediaDropzone.vue';
 import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
+import StoryViewerModal from '@/components/stories/StoryViewerModal.vue';
 import { useI18n } from '@/composables/useI18n';
 
 const store = useStore();
@@ -76,6 +88,13 @@ const caption = ref('');
 const mediaUrl = ref('');
 const storyFile = ref(null);
 const privacy = ref('public');
+const viewerOpen = ref(false);
+const viewerStartIndex = ref(0);
+
+function openViewer(idx) {
+  viewerStartIndex.value = idx;
+  viewerOpen.value = true;
+}
 
 async function load() {
   const { data } = await api.get('/stories');

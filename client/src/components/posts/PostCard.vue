@@ -21,6 +21,7 @@
               {{ post.author?.fullName }}
             </router-link>
             <HumanIdBadge :verified="post.author?.isVerifiedHuman" compact />
+            <ReputationBadge :reputation="post.author?.reputation" compact />
             <span v-if="post.circle" class="badge rounded-pill" :style="{ background: post.circle.color || '#7C3AED' }">
               ⭕ {{ post.circle.name }}
             </span>
@@ -123,9 +124,53 @@
             @click="openLightbox(m.url)"
           />
           <video v-else-if="m.kind === 'video'" :src="m.url" controls class="w-100 rounded-3" style="max-height: 420px"></video>
+          <div
+            v-else-if="m.kind === 'audio'"
+            class="p-3 rounded-3 d-flex align-items-center gap-3"
+            style="background: var(--veylo-surface-2)"
+          >
+            <div
+              class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 text-white"
+              style="width: 40px; height: 40px; background: var(--veylo-gradient)"
+            >
+              <i class="bi bi-mic-fill"></i>
+            </div>
+            <div class="flex-grow-1 min-w-0">
+              <div class="small fw-semibold mb-1">{{ t('post.voicePostLabel') }}</div>
+              <audio :src="m.url" controls class="w-100" style="height: 32px"></audio>
+            </div>
+          </div>
         </div>
       </div>
     </div>
+
+    <!-- Rich OpenGraph Link Preview Card -->
+    <a
+      v-if="post.linkPreview?.url"
+      :href="post.linkPreview.url"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="veylo-link-preview d-flex align-items-stretch text-decoration-none rounded-3 overflow-hidden border mb-2"
+      style="border-color: var(--veylo-border) !important; background: var(--veylo-surface-2); color: var(--veylo-text)"
+    >
+      <img
+        v-if="post.linkPreview.image"
+        :src="post.linkPreview.image"
+        class="flex-shrink-0"
+        style="width: 112px; object-fit: cover"
+        loading="lazy"
+        :alt="post.linkPreview.title || post.linkPreview.url"
+      />
+      <div class="p-2 px-3 flex-grow-1 min-w-0">
+        <div class="small veylo-text-muted text-truncate">
+          <i class="bi bi-link-45deg me-1"></i>{{ linkDomain(post.linkPreview.url) }}
+        </div>
+        <div class="fw-semibold small text-truncate">{{ post.linkPreview.title || post.linkPreview.url }}</div>
+        <div v-if="post.linkPreview.description" class="small veylo-text-muted text-truncate">
+          {{ post.linkPreview.description }}
+        </div>
+      </div>
+    </a>
 
     <!-- Poll -->
     <div v-if="post.poll && post.poll.options?.length" class="p-3 rounded-3 mb-2" style="background: var(--veylo-surface-2)">
@@ -534,6 +579,7 @@ import { useStore } from 'vuex';
 import { useRoute, useRouter } from 'vue-router';
 import api from '@/services/api';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
+import ReputationBadge from '@/components/common/ReputationBadge.vue';
 import RichText from '@/components/common/RichText.vue';
 import MediaLightbox from '@/components/common/MediaLightbox.vue';
 import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
@@ -623,6 +669,14 @@ function openLightbox(url) {
   const idx = lightboxImages.value.findIndex((img) => img.url === url);
   lightboxIndex.value = idx >= 0 ? idx : 0;
   lightboxOpen.value = true;
+}
+
+function linkDomain(rawUrl = '') {
+  try {
+    return new URL(rawUrl).hostname.replace(/^www\./, '');
+  } catch {
+    return rawUrl;
+  }
 }
 
 const displayedText = computed(() =>

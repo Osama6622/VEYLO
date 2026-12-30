@@ -51,12 +51,20 @@ router.post(
     const limitReached =
       settings.wellbeing.dailyLimitMinutes > 0 &&
       settings.wellbeing.dailyUsageMinutes >= settings.wellbeing.dailyLimitMinutes;
+    const breakReminderMinutes = Number(settings.wellbeing.breakReminderMinutes || 0);
+    const breakDue =
+      breakReminderMinutes > 0 &&
+      settings.wellbeing.dailyUsageMinutes > 0 &&
+      settings.wellbeing.dailyUsageMinutes % breakReminderMinutes === 0;
 
     res.json({
       success: true,
       data: {
         dailyUsageMinutes: settings.wellbeing.dailyUsageMinutes,
+        dailyLimitMinutes: settings.wellbeing.dailyLimitMinutes,
+        breakReminderMinutes,
         limitReached,
+        breakDue,
       },
     });
   })

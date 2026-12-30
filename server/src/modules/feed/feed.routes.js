@@ -101,7 +101,7 @@ router.get(
     const posts = await Post.find(query)
       .sort(sort)
       .limit(limit + 1)
-      .populate('author', 'fullName username avatarUrl isVerifiedHuman role accountType')
+      .populate('author', 'fullName username avatarUrl isVerifiedHuman role accountType reputation')
       .populate('media')
       .populate('circle', 'name color')
       .populate('group', 'name slug')

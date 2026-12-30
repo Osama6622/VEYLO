@@ -90,12 +90,90 @@
           <input v-model="mediaUrl" class="form-control form-control-sm" :placeholder="t('composer.mediaUrlPlaceholder')" />
         </div>
 
+        <!-- Voice Post Recorder Preview -->
+        <div v-if="isRecordingVoice || voiceAudioUrl" class="p-2 px-3 rounded-3 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: var(--veylo-surface-2)">
+          <div v-if="isRecordingVoice" class="d-flex align-items-center gap-2 small text-danger fw-semibold">
+            <span class="spinner-grow spinner-grow-sm"></span>
+            <span>{{ t('composer.stopVoice') }}</span>
+          </div>
+          <div v-else class="d-flex align-items-center gap-2 flex-grow-1">
+            <i class="bi bi-mic-fill text-primary"></i>
+            <audio :src="voiceAudioUrl" controls style="height: 32px; max-width: 100%"></audio>
+          </div>
+          <button
+            v-if="voiceAudioUrl && !isRecordingVoice"
+            type="button"
+            class="btn btn-sm veylo-btn-ghost py-0 px-2 text-danger"
+            @click="discardVoice"
+          >
+            <i class="bi bi-trash"></i>
+          </button>
+        </div>
+
+        <!-- OpenGraph Link Preview Fetcher -->
+        <div v-if="showLinkInput" class="p-2 rounded-3 mb-2" style="background: var(--veylo-surface-2)">
+          <div class="d-flex gap-2">
+            <input
+              v-model="linkUrlInput"
+              type="url"
+              class="form-control form-control-sm"
+              :placeholder="t('composer.linkUrlPlaceholder')"
+              @keyup.enter.prevent="fetchPreview"
+            />
+            <button
+              type="button"
+              class="btn btn-sm veylo-btn-primary px-3 text-nowrap"
+              :disabled="loadingPreview"
+              @click="fetchPreview"
+            >
+              {{ loadingPreview ? t('common.loading') : t('composer.fetchPreview') }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Active Link Preview Card -->
+        <div v-if="linkPreview" class="border rounded-3 p-2 mb-2 d-flex align-items-center gap-3 position-relative" style="border-color: var(--veylo-border) !important; background: var(--veylo-surface-2)">
+          <img
+            v-if="linkPreview.image"
+            :src="linkPreview.image"
+            class="rounded-2 flex-shrink-0"
+            style="width: 68px; height: 52px; object-fit: cover"
+            alt=""
+          />
+          <div class="flex-grow-1 min-w-0">
+            <div class="small fw-bold text-truncate">{{ linkPreview.title }}</div>
+            <div v-if="linkPreview.description" class="small veylo-text-muted text-truncate">{{ linkPreview.description }}</div>
+            <div class="small text-primary">{{ linkPreview.domain }}</div>
+          </div>
+          <button type="button" class="btn btn-sm p-1 border-0 bg-transparent veylo-text-muted" @click="linkPreview = null">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
+
         <!-- Audience, Type & Submit -->
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top" style="border-color: var(--veylo-border) !important">
           <div class="d-flex flex-wrap align-items-center gap-2">
             <EmojiPickerButton placement="bottom" align="start" @select="insertEmoji" />
             <button type="button" class="btn btn-sm veylo-btn-ghost" @click="showMedia = !showMedia" :title="t('composer.addMedia')">
               <i class="bi bi-image"></i>
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              :class="isRecordingVoice ? 'btn-danger rounded-pill' : 'veylo-btn-ghost'"
+              :title="isRecordingVoice ? t('composer.stopVoice') : t('composer.recordVoice')"
+              @click="toggleVoicePostRecording"
+            >
+              <i :class="isRecordingVoice ? 'bi bi-stop-fill' : 'bi bi-mic-fill'"></i>
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm veylo-btn-ghost"
+              :class="{ 'border-primary text-primary': showLinkInput || Boolean(linkPreview) }"
+              :title="t('composer.addLinkPreview')"
+              @click="showLinkInput = !showLinkInput"
+            >
+              <i class="bi bi-link-45deg"></i>
             </button>
             <button type="button" class="btn btn-sm veylo-btn-ghost" @click="showPoll = !showPoll" :title="t('composer.createPoll')">
               <i class="bi bi-bar-chart-steps"></i>
@@ -171,6 +249,19 @@ const mediaUrl = ref('');
 const selectedFile = ref(null);
 const submitting = ref(false);
 const draftRestored = ref(false);
+
+// Voice Post state
+const isRecordingVoice = ref(false);
+const voiceFile = ref(null);
+const voiceAudioUrl = ref('');
+let mediaRecorder = null;
+let recordedChunks = [];
+
+// Link Preview state
+const showLinkInput = ref(false);
+const linkUrlInput = ref('');
+const loadingPreview = ref(false);
+const linkPreview = ref(null);
 
 const suggestType = ref('');
 const suggestRange = ref(null);
@@ -313,6 +404,59 @@ function insertEmoji(emoji) {
   }, 0);
 }
 
+async function toggleVoicePostRecording() {
+  if (isRecordingVoice.value && mediaRecorder) {
+    mediaRecorder.stop();
+    isRecordingVoice.value = false;
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recordedChunks = [];
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+    };
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(recordedChunks, { type: 'audio/webm' });
+      voiceFile.value = new File([blob], `veylo-voice-${Date.now()}.webm`, { type: 'audio/webm' });
+      if (voiceAudioUrl.value) URL.revokeObjectURL(voiceAudioUrl.value);
+      voiceAudioUrl.value = URL.createObjectURL(blob);
+      stream.getTracks().forEach((tr) => tr.stop());
+    };
+    mediaRecorder.start();
+    isRecordingVoice.value = true;
+  } catch {
+    store.dispatch('ui/notify', { message: 'Microphone access denied or unavailable', variant: 'warning' });
+  }
+}
+
+function discardVoice() {
+  voiceFile.value = null;
+  if (voiceAudioUrl.value) {
+    URL.revokeObjectURL(voiceAudioUrl.value);
+    voiceAudioUrl.value = '';
+  }
+}
+
+async function fetchPreview() {
+  const raw = linkUrlInput.value.trim();
+  if (!raw) return;
+  loadingPreview.value = true;
+  try {
+    const { data } = await api.post('/posts/link-preview', { url: raw });
+    linkPreview.value = data.data;
+    showLinkInput.value = false;
+  } catch (err) {
+    store.dispatch('ui/notify', {
+      message: err.response?.data?.error?.message || t('composer.previewFailed'),
+      variant: 'warning',
+    });
+  } finally {
+    loadingPreview.value = false;
+  }
+}
+
 onMounted(async () => {
   restoreDraft();
   hydratingDraft = false;
@@ -327,31 +471,44 @@ onMounted(async () => {
 
 onUnmounted(() => {
   clearTimeout(suggestTimer);
+  if (voiceAudioUrl.value) URL.revokeObjectURL(voiceAudioUrl.value);
 });
 
 async function submitPost() {
-  if (!content.value.trim() && !pollQuestion.value.trim() && !mediaUrl.value.trim() && !selectedFile.value) return;
+  if (
+    !content.value.trim() &&
+    !pollQuestion.value.trim() &&
+    !mediaUrl.value.trim() &&
+    !selectedFile.value &&
+    !voiceFile.value &&
+    !linkPreview.value
+  ) {
+    return;
+  }
   submitting.value = true;
   try {
     let payload;
-    if (selectedFile.value) {
+    const uploadFile = voiceFile.value || selectedFile.value;
+    if (uploadFile) {
       payload = new FormData();
       payload.append('content', content.value);
-      payload.append('type', postType.value);
+      payload.append('type', voiceFile.value ? 'voice' : postType.value);
       payload.append('visibility', visibility.value);
       if (articleTitle.value) payload.append('articleTitle', articleTitle.value);
       if (visibility.value === 'circle' && circleId.value) payload.append('circleId', circleId.value);
       if (props.groupId) payload.append('groupId', props.groupId);
-      payload.append('media', selectedFile.value);
+      if (linkPreview.value) payload.append('linkPreview', JSON.stringify(linkPreview.value));
+      payload.append('media', uploadFile);
     } else {
       payload = {
         content: content.value,
-        type: postType.value,
+        type: linkPreview.value && postType.value === 'text' ? 'link' : postType.value,
         articleTitle: articleTitle.value,
         visibility: visibility.value,
         circleId: visibility.value === 'circle' ? circleId.value : null,
         groupId: props.groupId || null,
         mediaUrls: mediaUrl.value.trim() ? [mediaUrl.value.trim()] : [],
+        ...(linkPreview.value ? { linkPreview: linkPreview.value } : {}),
         ...(showPoll.value && pollQuestion.value.trim()
           ? { pollQuestion: pollQuestion.value, pollOptions: pollOptions.value.filter(Boolean) }
           : {}),
@@ -360,6 +517,10 @@ async function submitPost() {
 
     const created = await store.dispatch('feed/createPost', payload);
     clearDraft();
+    discardVoice();
+    linkPreview.value = null;
+    linkUrlInput.value = '';
+    showLinkInput.value = false;
     showMedia.value = false;
     mediaUrl.value = '';
     selectedFile.value = null;

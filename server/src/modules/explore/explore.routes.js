@@ -31,7 +31,7 @@ router.get(
         Post.find({ visibility: 'public', isDeleted: false })
           .sort({ 'stats.likesCount': -1, createdAt: -1 })
           .limit(10)
-          .populate('author', 'fullName username avatarUrl isVerifiedHuman')
+          .populate('author', 'fullName username avatarUrl isVerifiedHuman role reputation')
           .populate('media'),
         Reel.find({ isDeleted: false })
           .sort({ 'stats.likesCount': -1 })

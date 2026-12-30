@@ -3,6 +3,9 @@ import { mount, flushPromises } from '@vue/test-utils';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
 import MediaDropzone from '@/components/common/MediaDropzone.vue';
 import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
+import ReputationBadge from '@/components/common/ReputationBadge.vue';
+import StoryViewerModal from '@/components/stories/StoryViewerModal.vue';
+import OnboardingModal from '@/components/onboarding/OnboardingModal.vue';
 import RichText from '@/components/common/RichText.vue';
 import MediaLightbox from '@/components/common/MediaLightbox.vue';
 import { parseRichTextSegments } from '@/helpers/richText';
@@ -855,5 +858,161 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
 
     composer.unmount();
     getSpy.mockRestore();
+  });
+
+  it('renders StoryViewerModal with quick emoji reactions and DM reply', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u_viewer', fullName: 'Layla', username: 'layla', role: 'verified', isVerifiedHuman: true },
+      accessToken: 'tok_test',
+    });
+    const postSpy = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: { viewed: true } } });
+
+    const wrapper = mount(StoryViewerModal, {
+      props: {
+        show: true,
+        startIndex: 0,
+        stories: [
+          {
+            _id: 'story_p6_1',
+            author: { _id: 'u_author', fullName: 'Tariq', username: 'tariq' },
+            mediaKind: 'text',
+            caption: 'Morning VEYLO update',
+            backgroundColor: '#4F46E5',
+          },
+        ],
+      },
+      global: { plugins: [store, router] },
+    });
+    await flushPromises();
+    expect(document.body.textContent).toContain('Morning VEYLO update');
+
+    document.body.querySelector('[data-story-reaction="🔥"]').click();
+    await flushPromises();
+    expect(postSpy).toHaveBeenCalledWith('/stories/story_p6_1/view', { reaction: '🔥' });
+
+    const replyInput = document.body.querySelector('input[placeholder="Reply to this story..."]');
+    replyInput.value = 'Awesome!';
+    replyInput.dispatchEvent(new Event('input'));
+    await flushPromises();
+    document.body.querySelector('.veylo-story-footer form').dispatchEvent(new Event('submit'));
+    await flushPromises();
+    expect(postSpy).toHaveBeenCalledWith('/stories/story_p6_1/reply', { content: 'Awesome!' });
+
+    wrapper.unmount();
+    postSpy.mockRestore();
+    store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('renders ReputationBadge contribution tiers and hides disabled/low scores', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+
+    const guide = mount(ReputationBadge, {
+      props: { reputation: { enabled: true, score: 120 } },
+      global: { plugins: [store] },
+    });
+    expect(guide.text()).toContain('Knowledge Guide');
+
+    const trusted = mount(ReputationBadge, {
+      props: { reputation: { enabled: true, score: 40 } },
+      global: { plugins: [store] },
+    });
+    expect(trusted.text()).toContain('Trusted Contributor');
+
+    const hidden = mount(ReputationBadge, {
+      props: { reputation: { enabled: false, score: 150 } },
+      global: { plugins: [store] },
+    });
+    expect(hidden.text()).toBe('');
+  });
+
+  it('renders Voice Post audio player and Rich Link Preview card in PostCard', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u_v', fullName: 'Tariq', username: 'tariq', role: 'verified', isVerifiedHuman: true },
+      accessToken: 'tok_test',
+    });
+
+    const wrapper = mount(PostCard, {
+      props: {
+        post: {
+          _id: 'p_rich_6',
+          author: { _id: 'u_a', fullName: 'Layla', username: 'layla', isVerifiedHuman: true, reputation: { enabled: true, score: 30 } },
+          content: 'Check out my voice note and link',
+          media: [{ _id: 'm_a1', kind: 'audio', url: '/uploads/sample.webm' }],
+          linkPreview: {
+            url: 'https://veylo.app/docs',
+            title: 'VEYLO Documentation',
+            description: 'Trusted global networking guide',
+          },
+          stats: { likesCount: 0, commentsCount: 0, repostsCount: 0 },
+          createdAt: new Date().toISOString(),
+        },
+      },
+      global: { plugins: [store, router] },
+    });
+
+    expect(wrapper.find('audio').exists()).toBe(true);
+    expect(wrapper.text()).toContain('Voice Post');
+    expect(wrapper.text()).toContain('VEYLO Documentation');
+    expect(wrapper.text()).toContain('veylo.app');
+
+    wrapper.unmount();
+    store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('completes the 3-step OnboardingModal wizard and calls /users/me/onboarding', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u_new', fullName: 'Nadia', username: 'nadia', role: 'verified', interests: [] },
+      accessToken: 'tok_test',
+    });
+
+    const getSpy = vi.spyOn(api, 'get').mockImplementation((url) => {
+      if (url === '/users/suggested') {
+        return Promise.resolve({ data: { data: [{ _id: 'u_s1', fullName: 'Tariq', username: 'tariq' }] } });
+      }
+      if (url === '/auth/me') {
+        return Promise.resolve({ data: { data: { user: { id: 'u_new', fullName: 'Nadia', username: 'nadia', interests: ['design'] }, settings: { onboardingCompleted: true } } } });
+      }
+      if (url.startsWith('/messaging/conversations')) {
+        return Promise.resolve({ data: { data: [] } });
+      }
+      if (url.startsWith('/messaging')) {
+        return Promise.resolve({ data: { data: { totalUnread: 0 } } });
+      }
+      return Promise.resolve({ data: { data: { items: [], unreadCount: 0, nextCursor: null, hasMore: false } } });
+    });
+    const postSpy = vi.spyOn(api, 'post').mockResolvedValue({ data: { data: {} } });
+
+    const wrapper = mount(OnboardingModal, {
+      props: { show: true },
+      global: { plugins: [store] },
+    });
+    await flushPromises();
+
+    // Step 1: pick interest
+    document.body.querySelector('[data-topic="design"]').click();
+    await flushPromises();
+    Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent.includes('Continue')).click();
+    await flushPromises();
+
+    // Step 2 -> Step 3
+    Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent.includes('Continue')).click();
+    await flushPromises();
+
+    // Finish Setup
+    Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent.includes('Finish Setup')).click();
+    await flushPromises();
+
+    expect(postSpy).toHaveBeenCalledWith(
+      '/users/me/onboarding',
+      expect.objectContaining({ interests: ['design'] })
+    );
+
+    wrapper.unmount();
+    getSpy.mockRestore();
+    postSpy.mockRestore();
+    store.commit('auth/CLEAR_AUTH');
   });
 });

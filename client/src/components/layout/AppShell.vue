@@ -249,10 +249,42 @@
 
         <!-- Primary Center Column -->
         <main class="col-12 col-lg-9">
+          <!-- Calm Digital Wellbeing Nudge -->
+          <div
+            v-if="wellbeingNudge"
+            class="veylo-card p-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2 border-primary-subtle"
+          >
+            <div class="d-flex align-items-center gap-2 small">
+              <i class="bi bi-heart-pulse text-primary fs-5"></i>
+              <div>
+                <div class="fw-bold">
+                  {{ wellbeingNudge.type === 'limit' ? t('wellbeing.limitNudgeTitle') : t('wellbeing.breakNudgeTitle') }}
+                </div>
+                <div class="veylo-text-muted">
+                  {{
+                    wellbeingNudge.type === 'limit'
+                      ? t('wellbeing.limitNudgeBody', { count: wellbeingNudge.minutes })
+                      : t('wellbeing.breakNudgeBody', { count: wellbeingNudge.minutes })
+                  }}
+                </div>
+              </div>
+            </div>
+            <div class="d-flex gap-2">
+              <router-link to="/wellbeing" class="btn btn-sm veylo-btn-ghost">{{ t('wellbeing.adjustLimitsBtn') }}</router-link>
+              <button type="button" class="btn btn-sm veylo-btn-primary" @click="dismissNudge">
+                {{ t('wellbeing.takeBreakBtn') }}
+              </button>
+            </div>
+          </div>
+
           <slot />
         </main>
       </div>
     </div>
+
+    <main v-else-if="showSidebar" class="container-xl py-4 flex-grow-1">
+      <slot />
+    </main>
 
     <main v-else class="flex-grow-1">
       <slot />
@@ -315,6 +347,7 @@ import api from '@/services/api';
 import VeyloLogo from '@/components/common/VeyloLogo.vue';
 import CallModal from '@/components/messaging/CallModal.vue';
 import { useI18n } from '@/composables/useI18n';
+import { useWellbeingTracker } from '@/composables/useWellbeingTracker';
 
 defineProps({
   showSidebar: { type: Boolean, default: true },
@@ -345,6 +378,7 @@ const hasInstantResults = computed(
 );
 
 const isAuth = computed(() => store.getters['auth/isAuthenticated']);
+const { wellbeingNudge, dismissNudge } = useWellbeingTracker(isAuth);
 const isAdminOrMod = computed(() => store.getters['auth/isAdminOrMod']);
 const user = computed(() => store.state.auth.user);
 const theme = computed(() => store.state.ui.theme);

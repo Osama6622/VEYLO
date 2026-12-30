@@ -65,6 +65,7 @@ router.patch(
     const allowedTop = [
       'theme',
       'language',
+      'onboardingCompleted',
       'autoTranslatePosts',
       'autoTranslateComments',
       'autoTranslateMessages',
@@ -423,6 +424,73 @@ router.post(
     });
 
     res.json({ success: true, data: { blocked: true } });
+  })
+);
+
+// POST /api/v1/users/me/onboarding — Save first-run 3-step onboarding selections
+router.post(
+  '/me/onboarding',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const {
+      interests = [],
+      followUserIds = [],
+      defaultFeed = 'for_you',
+      chronologicalOnly = false,
+    } = req.body || {};
+
+    const cleanInterests = [
+      ...new Set(
+        (Array.isArray(interests) ? interests : [])
+          .map((t) => String(t || '').trim().toLowerCase())
+          .filter(Boolean)
+          .slice(0, 20)
+      ),
+    ];
+
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      { interests: cleanInterests },
+      { new: true }
+    );
+
+    const uniqueFollowIds = [
+      ...new Set(
+        (Array.isArray(followUserIds) ? followUserIds : [])
+          .map((id) => String(id || '').trim())
+          .filter((id) => id && id !== String(req.user._id))
+          .slice(0, 15)
+      ),
+    ];
+
+    for (const targetId of uniqueFollowIds) {
+      const target = await User.findOne({ _id: targetId, status: 'active' }).select('_id isPrivate');
+      if (!target) continue;
+      const existing = await Follow.findOne({ follower: req.user._id, following: target._id });
+      if (existing) continue;
+      const status = target.isPrivate ? 'pending' : 'active';
+      await Follow.create({ follower: req.user._id, following: target._id, status });
+      if (status === 'active') {
+        await User.findByIdAndUpdate(req.user._id, { $inc: { 'stats.followingCount': 1 } });
+        await User.findByIdAndUpdate(target._id, { $inc: { 'stats.followersCount': 1 } });
+      }
+    }
+
+    const allowedFeeds = ['for_you', 'following', 'friends', 'latest', 'trending', 'interests', 'communities'];
+    const resolvedFeed = allowedFeeds.includes(defaultFeed) ? defaultFeed : 'for_you';
+
+    let settings = await UserSettings.findOne({ user: req.user._id });
+    if (!settings) settings = await UserSettings.create({ user: req.user._id });
+    settings.onboardingCompleted = true;
+    settings.feedRules = {
+      ...settings.feedRules.toObject(),
+      defaultFeed: resolvedFeed,
+      chronologicalOnly: Boolean(chronologicalOnly),
+      preferredTopics: cleanInterests,
+    };
+    await settings.save();
+
+    res.json({ success: true, data: { user, settings } });
   })
 );
 

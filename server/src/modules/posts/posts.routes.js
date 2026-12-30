@@ -25,6 +25,7 @@ import {
   recordTranslationFeedback,
   explainRecommendation,
 } from '../../services/ai.service.js';
+import { fetchSafeLinkPreview } from '../../services/linkPreview.service.js';
 import { canViewProfile, isBlockedBetween } from '../users/users.routes.js';
 
 const router = express.Router();
@@ -57,6 +58,7 @@ router.post(
       isSponsored = false,
       sponsorLabel = '',
       mediaUrls = [],
+      linkPreview = null,
     } = req.body || {};
 
     if (!content && (!req.files || req.files.length === 0) && !repostOf && !pollQuestion && (!mediaUrls || mediaUrls.length === 0)) {
@@ -118,14 +120,38 @@ router.post(
       };
     }
 
+    const hasAudioUpload = (req.files || []).some((f) => f.mimetype?.startsWith('audio/'));
+    let parsedLinkPreview = undefined;
+    if (linkPreview) {
+      try {
+        const obj = typeof linkPreview === 'string' ? JSON.parse(linkPreview) : linkPreview;
+        if (obj?.url) {
+          parsedLinkPreview = {
+            url: String(obj.url).slice(0, 500),
+            title: String(obj.title || obj.domain || '').slice(0, 140),
+            description: String(obj.description || '').slice(0, 240),
+            image: String(obj.image || '').slice(0, 500),
+          };
+        }
+      } catch {
+        // ignore invalid linkPreview JSON
+      }
+    } else if (linkUrl) {
+      parsedLinkPreview = { url: linkUrl, title: linkUrl };
+    }
+
     const resolvedType =
       poll
         ? 'poll'
-        : uploadedMediaIds.length > 1
-          ? 'carousel'
-          : uploadedMediaIds.length === 1 && type === 'text'
-            ? 'image'
-            : type;
+        : hasAudioUpload && type === 'text'
+          ? 'voice'
+          : uploadedMediaIds.length > 1
+            ? 'carousel'
+            : uploadedMediaIds.length === 1 && type === 'text'
+              ? 'image'
+              : parsedLinkPreview && type === 'text'
+                ? 'link'
+                : type;
 
     const post = await Post.create({
       author: req.user._id,
@@ -140,7 +166,7 @@ router.post(
       group: groupId || null,
       replyRestriction,
       location: locationName ? { name: locationName, countryCode: req.user.countryCode } : undefined,
-      linkPreview: linkUrl ? { url: linkUrl, title: linkUrl } : undefined,
+      linkPreview: parsedLinkPreview,
       poll,
       repostOf: repostOf || null,
       isQuoteRepost: Boolean(isQuoteRepost),
@@ -190,7 +216,7 @@ router.post(
     }
 
     const populated = await Post.findById(post._id)
-      .populate('author', 'fullName username avatarUrl isVerifiedHuman role')
+      .populate('author', 'fullName username avatarUrl isVerifiedHuman role reputation')
       .populate('media')
       .populate({
         path: 'repostOf',
@@ -205,6 +231,16 @@ router.post(
     }
 
     res.status(201).json({ success: true, data: populated });
+  })
+);
+
+// POST /api/v1/posts/link-preview — SSRF-safe OpenGraph metadata unfurling
+router.post(
+  '/link-preview',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const preview = await fetchSafeLinkPreview(req.body?.url);
+    res.json({ success: true, data: preview });
   })
 );
 
@@ -295,7 +331,7 @@ router.patch(
     await post.save();
 
     const populated = await Post.findById(post._id)
-      .populate('author', 'fullName username avatarUrl isVerifiedHuman role')
+      .populate('author', 'fullName username avatarUrl isVerifiedHuman role reputation')
       .populate('media')
       .populate('circle', 'name color')
       .populate('group', 'name slug')
@@ -377,6 +413,16 @@ router.post(
     }
 
     res.json({ success: true, data: { reacted: true, type } });
+  })
+);
+
+// POST /api/v1/posts/link-preview — SSRF-safe OpenGraph metadata unfurling
+router.post(
+  '/link-preview',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const preview = await fetchSafeLinkPreview(req.body?.url);
+    res.json({ success: true, data: preview });
   })
 );
 
@@ -708,6 +754,16 @@ router.post(
       notes: req.body?.notes || '',
     });
     res.json({ success: true, data: { recorded: true, rating } });
+  })
+);
+
+// POST /api/v1/posts/link-preview — SSRF-safe OpenGraph metadata unfurling
+router.post(
+  '/link-preview',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const preview = await fetchSafeLinkPreview(req.body?.url);
+    res.json({ success: true, data: preview });
   })
 );
 

@@ -7,6 +7,7 @@ const userSettingsSchema = new mongoose.Schema(
     // Appearance & Universal Language
     theme: { type: String, enum: ['light', 'dark', 'system'], default: 'light' },
     language: { type: String, enum: ['en', 'ar'], default: 'en' },
+    onboardingCompleted: { type: Boolean, default: false },
     autoTranslatePosts: { type: Boolean, default: false },
     autoTranslateComments: { type: Boolean, default: false },
     autoTranslateMessages: { type: Boolean, default: false },

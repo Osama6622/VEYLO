@@ -806,4 +806,79 @@ describe('VEYLO Core Security, Identity & Privacy Test Suite', () => {
       .set('Authorization', `Bearer ${admin.token}`)
       .send({ enforcementMode: 'block', customBlockedKeywords: [] });
   });
+
+  it('16. Supports Story reactions & DM replies, blocks SSRF link previews, saves onboarding, and returns wellbeing break signals', async () => {
+    const author = await registerUser();
+    const viewer = await registerUser();
+
+    // Story creation, reaction & inline DM reply
+    const storyRes = await request(app)
+      .post('/api/v1/stories')
+      .set('Authorization', `Bearer ${author.token}`)
+      .send({ caption: 'Phase 6 story check', mediaKind: 'text', privacy: 'public' });
+    expect(storyRes.status).toBe(201);
+    const storyId = storyRes.body.data._id;
+
+    const reactRes = await request(app)
+      .post(`/api/v1/stories/${storyId}/view`)
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ reaction: '🔥' });
+    expect(reactRes.status).toBe(200);
+
+    const viewersList = await request(app)
+      .get(`/api/v1/stories/${storyId}/viewers`)
+      .set('Authorization', `Bearer ${author.token}`);
+    expect(viewersList.status).toBe(200);
+    expect(viewersList.body.data[0].reaction).toBe('🔥');
+
+    const replyRes = await request(app)
+      .post(`/api/v1/stories/${storyId}/reply`)
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ content: 'Love this story!' });
+    expect(replyRes.status).toBe(201);
+    expect(replyRes.body.data.conversationId).toBeTruthy();
+
+    // SSRF guard blocks loopback and cloud metadata IPs
+    const ssrf1 = await request(app)
+      .post('/api/v1/posts/link-preview')
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ url: 'http://127.0.0.1:5050/health' });
+    expect(ssrf1.status).toBe(400);
+    expect(ssrf1.body.error.code).toBe('UNSAFE_URL');
+
+    const ssrf2 = await request(app)
+      .post('/api/v1/posts/link-preview')
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ url: 'http://169.254.169.254/latest/meta-data/' });
+    expect(ssrf2.status).toBe(400);
+    expect(ssrf2.body.error.code).toBe('UNSAFE_URL');
+
+    // Onboarding saves interests, follows, feedRules & onboardingCompleted
+    const onboardRes = await request(app)
+      .post('/api/v1/users/me/onboarding')
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({
+        interests: ['technology', 'design'],
+        followUserIds: [author.user.id],
+        defaultFeed: 'latest',
+        chronologicalOnly: true,
+      });
+    expect(onboardRes.status).toBe(200);
+    expect(onboardRes.body.data.settings.onboardingCompleted).toBe(true);
+    expect(onboardRes.body.data.user.interests).toEqual(['technology', 'design']);
+    expect(onboardRes.body.data.settings.feedRules.chronologicalOnly).toBe(true);
+
+    // Wellbeing heartbeat returns limitReached & breakDue
+    await request(app)
+      .patch('/api/v1/wellbeing')
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ dailyLimitMinutes: 5, breakReminderMinutes: 5 });
+    const hbRes = await request(app)
+      .post('/api/v1/wellbeing/heartbeat')
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ minutes: 5 });
+    expect(hbRes.status).toBe(200);
+    expect(hbRes.body.data.limitReached).toBe(true);
+    expect(hbRes.body.data.breakDue).toBe(true);
+  });
 });

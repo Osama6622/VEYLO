@@ -13,9 +13,14 @@
               <span>{{ t('feed.title') }}</span>
               <span v-if="chronologicalOnly" class="badge bg-primary-subtle text-primary rounded-pill">{{ t('feed.chronologicalBadge') }}</span>
             </div>
-            <button class="btn btn-sm veylo-btn-ghost py-0 px-2" @click="showRules = !showRules">
-              {{ showRules ? t('feed.closeRules') : t('feed.customizeRules') }}
-            </button>
+            <div class="d-flex align-items-center gap-2">
+              <button class="btn btn-sm veylo-btn-ghost py-0 px-2" @click="showOnboarding = true">
+                <i class="bi bi-stars me-1"></i>{{ t('onboarding.personalizeBtn') }}
+              </button>
+              <button class="btn btn-sm veylo-btn-ghost py-0 px-2" @click="showRules = !showRules">
+                {{ showRules ? t('feed.closeRules') : t('feed.customizeRules') }}
+              </button>
+            </div>
           </div>
 
           <div class="veylo-pill-nav">
@@ -170,6 +175,12 @@
         </div>
       </div>
     </div>
+
+    <OnboardingModal
+      :show="showOnboarding"
+      @close="showOnboarding = false"
+      @completed="showOnboarding = false"
+    />
   </AppShell>
 </template>
 
@@ -181,6 +192,7 @@ import AppShell from '@/components/layout/AppShell.vue';
 import StoryBar from '@/components/stories/StoryBar.vue';
 import PostComposer from '@/components/posts/PostComposer.vue';
 import PostCard from '@/components/posts/PostCard.vue';
+import OnboardingModal from '@/components/onboarding/OnboardingModal.vue';
 import { FEED_MODES } from '@/constants';
 import { useI18n } from '@/composables/useI18n';
 
@@ -196,6 +208,7 @@ const chronologicalOnly = computed(() => store.state.feed.chronologicalOnly);
 const disableInfiniteScroll = computed(() => store.getters['auth/disableInfiniteScroll']);
 
 const showRules = ref(false);
+const showOnboarding = ref(false);
 const suggested = ref([]);
 const trendingTags = ref([]);
 const activeRooms = ref([]);
@@ -240,6 +253,11 @@ onMounted(async () => {
     rules.chronologicalOnly = Boolean(fr.chronologicalOnly);
     rules.disablePersonalizedRecommendations = Boolean(fr.disablePersonalizedRecommendations);
     hiddenTopicsInput.value = (fr.hiddenTopics || []).join(', ');
+  }
+  const settings = store.state.auth.settings;
+  const userInterests = store.state.auth.user?.interests || [];
+  if (settings && settings.onboardingCompleted === false && userInterests.length === 0) {
+    showOnboarding.value = true;
   }
 
   const [suggestedRes, exploreRes] = await Promise.allSettled([
