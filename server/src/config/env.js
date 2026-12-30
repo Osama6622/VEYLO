@@ -61,11 +61,31 @@ export const env = {
   },
 
   providers: {
-    email: process.env.EMAIL_PROVIDER || 'console',
-    sms: process.env.SMS_PROVIDER || 'console',
-    push: process.env.PUSH_PROVIDER || 'console',
+    email: (process.env.EMAIL_PROVIDER || 'console').toLowerCase(),
+    sms: (process.env.SMS_PROVIDER || 'console').toLowerCase(),
+    push: (process.env.PUSH_PROVIDER || 'console').toLowerCase(),
     ai: (process.env.AI_PROVIDER || 'local').toLowerCase(),
     payment: process.env.PAYMENT_PROVIDER || 'mock',
+  },
+
+  delivery: {
+    email: {
+      provider: (process.env.EMAIL_PROVIDER || 'console').toLowerCase(),
+      apiKey: process.env.EMAIL_API_KEY || process.env.RESEND_API_KEY || '',
+      from: process.env.EMAIL_FROM || 'VEYLO <no-reply@veylo.app>',
+    },
+    sms: {
+      provider: (process.env.SMS_PROVIDER || 'console').toLowerCase(),
+      accountSid: process.env.TWILIO_ACCOUNT_SID || '',
+      authToken: process.env.TWILIO_AUTH_TOKEN || '',
+      fromNumber: process.env.TWILIO_FROM_NUMBER || '',
+    },
+    push: {
+      provider: (process.env.PUSH_PROVIDER || 'console').toLowerCase(),
+      vapidPublicKey: process.env.VAPID_PUBLIC_KEY || '',
+      vapidPrivateKey: process.env.VAPID_PRIVATE_KEY || '',
+      vapidSubject: process.env.VAPID_SUBJECT || 'mailto:security@veylo.app',
+    },
   },
 
   features: {
@@ -101,6 +121,18 @@ export function getProvidersStatus() {
   }
 
   const aiConfigured = env.ai.provider !== 'local' && Boolean(env.ai.apiKey);
+  const emailConfigured =
+    env.delivery.email.provider !== 'console' && Boolean(env.delivery.email.apiKey);
+  const smsConfigured =
+    env.delivery.sms.provider === 'twilio' &&
+    Boolean(
+      env.delivery.sms.accountSid &&
+        env.delivery.sms.authToken &&
+        env.delivery.sms.fromNumber
+    );
+  const pushConfigured =
+    env.delivery.push.provider === 'webpush' &&
+    Boolean(env.delivery.push.vapidPublicKey && env.delivery.push.vapidPrivateKey);
 
   return {
     sumsub: {
@@ -124,6 +156,23 @@ export function getProvidersStatus() {
       email: env.providers.email,
       sms: env.providers.sms,
       push: env.providers.push,
+    },
+    deliveryDetails: {
+      email: {
+        provider: env.delivery.email.provider,
+        mode: emailConfigured ? 'live' : 'console',
+        configured: emailConfigured,
+      },
+      sms: {
+        provider: env.delivery.sms.provider,
+        mode: smsConfigured ? 'live' : 'console',
+        configured: smsConfigured,
+      },
+      push: {
+        provider: env.delivery.push.provider,
+        mode: pushConfigured ? 'live' : 'console',
+        configured: pushConfigured,
+      },
     },
     payments: {
       provider: env.providers.payment,

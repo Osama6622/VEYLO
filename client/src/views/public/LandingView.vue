@@ -26,7 +26,7 @@
               </router-link>
             </div>
             <div class="small veylo-text-muted">
-              {{ t('landing.demoNoteLabel') }} <code>layla@veylo.app</code> ({{ t('landing.demoCreatorLabel') }}) {{ t('common.or') }} <code>admin@veylo.app</code> ({{ t('landing.demoAdminLabel') }}) · {{ t('landing.demoPasswordLabel') }} <code>VeyloDev2026!</code>
+              {{ t('landing.demoNoteLabel') }} <code>osama@veylo.app</code> ({{ t('landing.demoCreatorLabel') }}) {{ t('common.or') }} <code>admin@veylo.app</code> ({{ t('landing.demoAdminLabel') }}) · {{ t('landing.demoPasswordLabel') }} <code>VeyloDev2026!</code>
             </div>
           </div>
 

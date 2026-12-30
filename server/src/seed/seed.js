@@ -39,7 +39,7 @@ const DEMO_PASSWORD = 'VeyloDev2026!';
 const SEED_USERS = [
   { fullName: 'Amira Al-Mansoor', username: 'amira_admin', email: 'admin@veylo.app', role: 'admin', countryCode: 'AE', accountType: 'personal', verified: true, bio: 'Trust & Safety Lead at VEYLO. Building authentic global spaces.', interests: ['trust', 'technology', 'design'] },
   { fullName: 'Khaled Al-Harbi', username: 'khaled_mod', email: 'mod@veylo.app', role: 'moderator', countryCode: 'SA', accountType: 'personal', verified: true, bio: 'Community Moderator • Arabic & English Trust Operations.', interests: ['community', 'policy', 'tech'] },
-  { fullName: 'Layla Hassan', username: 'layla_creates', email: 'layla@veylo.app', role: 'creator', countryCode: 'EG', accountType: 'creator', verified: true, bio: 'Product designer, photographer & storyteller across Cairo & London.', interests: ['design', 'photography', 'travel', 'technology'] },
+  { fullName: 'Osama Noshy', username: 'osama_noshy', email: 'osama@veylo.app', role: 'creator', countryCode: 'EG', accountType: 'creator', verified: true, bio: 'Product designer, photographer & storyteller across Cairo & London.', interests: ['design', 'photography', 'travel', 'technology'] },
   { fullName: 'Tariq Al-Otaibi', username: 'tariq_dev', email: 'tariq@veylo.app', role: 'verified', countryCode: 'SA', accountType: 'personal', verified: true, bio: 'Full-stack architect • Building open knowledge communities in Riyadh.', interests: ['technology', 'ai', 'startups', 'arabtech'] },
   { fullName: 'Nadia Vance', username: 'nadia_unverified', email: 'unverified@veylo.app', role: 'unverified', countryCode: 'US', accountType: 'personal', verified: false, bio: 'New to VEYLO — ready to complete Human ID verification!', interests: ['art', 'music'] },
   { fullName: 'Omar Farouk', username: 'omar_biz', email: 'omar@veylo.app', role: 'business', countryCode: 'AE', accountType: 'business', verified: true, bio: 'Founder of Crescent Roasters & Artisan Goods.', interests: ['coffee', 'business', 'design'] },
@@ -375,7 +375,7 @@ export async function seedDatabase({ force = false } = {}) {
   const msg1 = await Message.create({
     conversation: convo._id,
     sender: tariq._id,
-    content: 'Hey Layla! Loved your new VEYLO Circle design walkthrough.',
+    content: 'Hey Osama! Loved your new VEYLO Circle design walkthrough.',
     readBy: [tariq._id],
   });
   const msg2 = await Message.create({
@@ -414,7 +414,7 @@ export async function seedDatabase({ force = false } = {}) {
   const welcomeLaylaMsg = await Message.create({
     conversation: welcomeLaylaConvo._id,
     sender: adminUser._id,
-    content: 'Welcome to VEYLO, Layla! Your Creator Studio is ready.',
+    content: 'Welcome to VEYLO, Osama! Your Creator Studio is ready.',
     readBy: [adminUser._id],
   });
   welcomeLaylaConvo.lastMessage = welcomeLaylaMsg._id;
@@ -436,14 +436,14 @@ export async function seedDatabase({ force = false } = {}) {
       actor: adminUser._id,
       type: 'message',
       title: 'New message from Amira Al-Mansoor',
-      body: 'Welcome to VEYLO, Layla! Your Creator Studio is ready.',
+      body: 'Welcome to VEYLO, Osama! Your Creator Studio is ready.',
       link: `/messages?conversation=${welcomeLaylaConvo._id}`,
     },
     {
       recipient: tariq._id,
       actor: layla._id,
       type: 'comment',
-      title: 'Layla Hassan commented on your post',
+      title: 'Osama Noshy commented on your post',
       body: 'Great thoughts on calm feeds and Human ID!',
       link: `/posts/${createdPosts[1]._id}`,
     },
@@ -467,7 +467,7 @@ export async function seedDatabase({ force = false } = {}) {
 
   logger.info(
     { users: createdUsers.length, posts: createdPosts.length },
-    'VEYLO local dev seed complete. Dev login: layla@veylo.app / admin@veylo.app (password: VeyloDev2026!)'
+    'VEYLO local dev seed complete. Dev login: osama@veylo.app / admin@veylo.app (password: VeyloDev2026!)'
   );
   return { seeded: true, users: createdUsers.length, posts: createdPosts.length };
 }

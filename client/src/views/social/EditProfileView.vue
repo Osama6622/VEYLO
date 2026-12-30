@@ -3,10 +3,25 @@
     <div class="veylo-card overflow-hidden" style="max-width: 720px">
       <!-- Live Cover Preview -->
       <div
-        class="w-100 position-relative"
-        style="height: 160px; background: var(--veylo-gradient)"
-        :style="coverSrc ? { backgroundImage: `url(${coverSrc})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
-      ></div>
+        class="w-100 position-relative overflow-hidden"
+        style="aspect-ratio: 3 / 1; min-height: 140px; max-height: 220px; background: var(--veylo-gradient)"
+      >
+        <img
+          v-if="coverSrc"
+          :src="coverSrc"
+          class="w-100 h-100"
+          style="object-fit: cover; object-position: center"
+          :alt="form.fullName"
+        />
+        <button
+          type="button"
+          class="btn btn-sm btn-dark bg-opacity-75 text-white rounded-pill position-absolute bottom-0 end-0 m-2 px-3"
+          :title="t('editProfile.coverLabel')"
+          @click="coverDropzoneRef?.openPicker()"
+        >
+          <i class="bi bi-camera me-1"></i>{{ t('editProfile.coverLabel') }}
+        </button>
+      </div>
 
       <div class="p-4">
         <div class="d-flex flex-wrap align-items-end gap-3 mb-4" style="margin-top: -58px">
@@ -29,6 +44,11 @@
               v-model="avatarFile"
               accept="image/*"
               compact
+              enable-crop
+              circular
+              :aspect-ratio="1"
+              :max-output-width="800"
+              :min-recommended-width="320"
               @select="uploadAvatar"
             />
             <div v-if="uploadingAvatar" class="small text-primary mt-1">{{ t('editProfile.uploadingMedia') }}</div>
@@ -36,9 +56,14 @@
           <div class="col-md-6">
             <label class="form-label small fw-semibold">{{ t('editProfile.coverLabel') }}</label>
             <MediaDropzone
+              ref="coverDropzoneRef"
               v-model="coverFile"
               accept="image/*"
               compact
+              enable-crop
+              :aspect-ratio="3"
+              :max-output-width="1600"
+              :min-recommended-width="900"
               @select="uploadCover"
             />
             <div v-if="uploadingCover" class="small text-primary mt-1">{{ t('editProfile.uploadingMedia') }}</div>
@@ -100,6 +125,7 @@ const form = reactive({ fullName: '', bio: '', location: '', website: '', isPriv
 const interestsInput = ref('');
 const avatarFile = ref(null);
 const coverFile = ref(null);
+const coverDropzoneRef = ref(null);
 const uploadingAvatar = ref(false);
 const uploadingCover = ref(false);
 

@@ -2,10 +2,17 @@
   <AppShell>
     <div v-if="profile" class="veylo-card overflow-hidden mb-4">
       <div
-        class="w-100"
-        style="height: 170px; background: var(--veylo-gradient)"
-        :style="profile.coverUrl ? { backgroundImage: `url(${profile.coverUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
-      ></div>
+        class="w-100 overflow-hidden"
+        style="aspect-ratio: 3 / 1; min-height: 140px; max-height: 240px; background: var(--veylo-gradient)"
+      >
+        <img
+          v-if="profile.coverUrl"
+          :src="profile.coverUrl"
+          class="w-100 h-100"
+          style="object-fit: cover; object-position: center"
+          :alt="profile.fullName"
+        />
+      </div>
       <div class="p-4">
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-3" style="margin-top: -64px">
           <img

@@ -11,7 +11,16 @@
       <h6 class="fw-bold mb-3">{{ t('stories.createStoryTitle') }}</h6>
       <div class="row g-3">
         <div class="col-md-5">
-          <MediaDropzone v-model="storyFile" accept="image/*,video/*" compact />
+          <MediaDropzone
+            v-model="storyFile"
+            accept="image/*,video/*"
+            compact
+            enable-crop
+            allow-ratio-switch
+            :aspect-ratio="9 / 16"
+            :max-output-width="1080"
+            :min-recommended-width="480"
+          />
         </div>
         <div class="col-md-7 d-flex flex-column gap-2 justify-content-between">
           <div class="d-flex gap-2 align-items-center">

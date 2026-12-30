@@ -58,6 +58,48 @@
                 </div>
               </div>
             </div>
+            <div class="mb-4 p-3 rounded" style="background: var(--veylo-surface-2)">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-semibold">{{ t('settings.phoneVerificationTitle') }}</span>
+                <span
+                  class="badge rounded-pill"
+                  :class="user?.phoneVerified ? 'bg-success' : 'bg-secondary-subtle text-secondary'"
+                >
+                  {{ user?.phoneVerified ? t('settings.phoneVerifiedBadge') : t('settings.phoneNotVerifiedBadge') }}
+                </span>
+              </div>
+              <div class="d-flex flex-wrap gap-2 mb-2">
+                <input
+                  v-model="phoneInput"
+                  type="tel"
+                  class="form-control form-control-sm"
+                  style="max-width: 240px"
+                  :placeholder="t('settings.phoneNumberPlaceholder')"
+                />
+                <button type="button" class="btn btn-sm veylo-btn-primary" @click="requestPhoneOtp">
+                  {{ t('settings.sendOtpBtn') }}
+                </button>
+              </div>
+              <div v-if="otpSent" class="mt-2">
+                <div v-if="devOtpCode" class="small text-primary mb-2">
+                  {{ t('settings.devOtpNote') }} <code>{{ devOtpCode }}</code>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                  <input
+                    v-model="otpCodeInput"
+                    type="text"
+                    maxlength="6"
+                    class="form-control form-control-sm"
+                    style="max-width: 160px"
+                    :placeholder="t('settings.otpCodePlaceholder')"
+                  />
+                  <button type="button" class="btn btn-sm btn-success" @click="verifyPhoneOtp">
+                    {{ t('settings.verifyPhoneBtn') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <h6 class="fw-bold">{{ t('settings.activeSessionsTitle') }}</h6>
             <div v-for="s in sessions" :key="s._id" class="d-flex justify-content-between align-items-center py-2 border-bottom small">
               <div>
@@ -82,7 +124,21 @@
             <div class="form-check form-switch mb-2"><input v-model="notifPrefs.comments" type="checkbox" class="form-check-input" /><label class="form-check-label">{{ t('settings.commentsReplies') }}</label></div>
             <div class="form-check form-switch mb-2"><input v-model="notifPrefs.messages" type="checkbox" class="form-check-input" /><label class="form-check-label">{{ t('settings.directMessages') }}</label></div>
             <div class="form-check form-switch mb-3"><input v-model="notifPrefs.emailEnabled" type="checkbox" class="form-check-input" /><label class="form-check-label">{{ t('settings.emailDigest') }}</label></div>
-            <button class="btn btn-sm veylo-btn-primary" @click="saveSettings({ notifications: notifPrefs })">{{ t('settings.savePreferences') }}</button>
+            <div class="form-check form-switch mb-3"><input v-model="notifPrefs.pushEnabled" type="checkbox" class="form-check-input" /><label class="form-check-label">{{ t('settings.pushEnabledSwitch') }}</label></div>
+            <button class="btn btn-sm veylo-btn-primary mb-4" @click="saveSettings({ notifications: notifPrefs })">{{ t('settings.savePreferences') }}</button>
+
+            <div class="p-3 rounded" style="background: var(--veylo-surface-2)">
+              <h6 class="fw-bold mb-1">{{ t('settings.browserPushTitle') }}</h6>
+              <p class="small veylo-text-muted mb-3">{{ t('settings.browserPushDesc') }}</p>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm veylo-btn-primary" @click="enableBrowserPush">
+                  <i class="bi bi-bell-fill me-1"></i>{{ t('settings.enableBrowserPushBtn') }}
+                </button>
+                <button type="button" class="btn btn-sm veylo-btn-ghost" @click="sendTestPush">
+                  {{ t('settings.sendTestPushBtn') }}
+                </button>
+              </div>
+            </div>
           </div>
 
           <!-- Appearance -->
@@ -147,15 +203,20 @@ const tabs = [
 ];
 
 const privacy = reactive({ showOnlineStatus: true, showReadReceipts: true, safeSearch: true });
-const notifPrefs = reactive({ likes: true, comments: true, messages: true, emailEnabled: true });
+const notifPrefs = reactive({ likes: true, comments: true, messages: true, emailEnabled: true, pushEnabled: true });
 const sessions = ref([]);
 const totpSecret = ref('');
 const totpCode = ref('');
+const phoneInput = ref('');
+const otpSent = ref(false);
+const otpCodeInput = ref('');
+const devOtpCode = ref('');
 
 onMounted(async () => {
   const s = store.state.auth.settings;
   if (s?.privacy) Object.assign(privacy, s.privacy);
   if (s?.notifications) Object.assign(notifPrefs, s.notifications);
+  if (user.value?.phoneNumber) phoneInput.value = user.value.phoneNumber;
   try {
     const { data } = await api.get('/auth/sessions');
     sessions.value = data.data || [];
@@ -199,6 +260,80 @@ async function disable2FA() {
 async function revokeSession(id) {
   await api.delete(`/auth/sessions/${id}`);
   sessions.value = sessions.value.filter((s) => s._id !== id);
+}
+
+async function requestPhoneOtp() {
+  if (!phoneInput.value.trim()) return;
+  try {
+    const { data } = await api.post('/auth/phone/request-otp', {
+      phoneNumber: phoneInput.value.trim(),
+    });
+    otpSent.value = true;
+    devOtpCode.value = data.data?.devOtp || '';
+    store.dispatch('ui/notify', { message: t('settings.otpSentToast'), variant: 'info' });
+  } catch (err) {
+    store.dispatch('ui/notify', {
+      message: err.response?.data?.error?.message || 'Failed to send code',
+      variant: 'danger',
+    });
+  }
+}
+
+async function verifyPhoneOtp() {
+  if (!otpCodeInput.value.trim()) return;
+  try {
+    await api.post('/auth/phone/verify-otp', { code: otpCodeInput.value.trim() });
+    otpSent.value = false;
+    otpCodeInput.value = '';
+    devOtpCode.value = '';
+    await store.dispatch('auth/fetchMe');
+    store.dispatch('ui/notify', { message: t('settings.phoneVerifiedToast'), variant: 'success' });
+  } catch (err) {
+    store.dispatch('ui/notify', {
+      message: err.response?.data?.error?.message || 'Invalid code',
+      variant: 'danger',
+    });
+  }
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+
+async function enableBrowserPush() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+    store.dispatch('ui/notify', { message: t('settings.pushUnsupportedToast'), variant: 'warning' });
+    return;
+  }
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    const { data } = await api.get('/notifications/push/vapid-key');
+    const key = data?.data?.publicKey;
+    if (!key) {
+      store.dispatch('ui/notify', { message: t('settings.pushSubscribedToast'), variant: 'info' });
+      return;
+    }
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(key),
+    });
+    const json = sub.toJSON();
+    await api.post('/notifications/push/subscribe', {
+      endpoint: json.endpoint,
+      keys: json.keys,
+    });
+    store.dispatch('ui/notify', { message: t('settings.pushSubscribedToast'), variant: 'success' });
+  } catch {
+    store.dispatch('ui/notify', { message: t('settings.pushUnsupportedToast'), variant: 'warning' });
+  }
+}
+
+async function sendTestPush() {
+  await api.post('/notifications/push/test');
+  store.dispatch('ui/notify', { message: t('settings.testPushSentToast'), variant: 'success' });
 }
 
 async function exportData() {

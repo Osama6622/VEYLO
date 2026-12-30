@@ -6,11 +6,12 @@ import speakeasy from 'speakeasy';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
+import { cache } from '../../config/redis.js';
 import { User, UserSettings, Session, Subscription } from '../../models/index.js';
 import { authenticate } from '../../middleware/auth.middleware.js';
 import { asyncHandler, ApiError } from '../../middleware/error.middleware.js';
 import { validate } from '../../middleware/validate.middleware.js';
-import { deliveryService } from '../../services/notification-delivery.service.js';
+import { deliveryService, sendSecurityAlert } from '../../services/notification-delivery.service.js';
 
 const router = express.Router();
 
@@ -72,6 +73,7 @@ function serializeUser(user) {
     username: user.username,
     email: user.email,
     phoneNumber: user.phoneNumber,
+    phoneVerified: Boolean(user.phoneVerified),
     countryCode: user.countryCode,
     role: user.role,
     accountType: user.accountType,
@@ -142,6 +144,15 @@ router.post(
     const accessToken = issueAccessToken(user, session._id);
     setRefreshCookie(res, refreshToken);
 
+    deliveryService
+      .sendEmail({
+        to: user.email,
+        subject: 'Welcome to VEYLO — Connect. Share. Belong.',
+        text: `Hi ${user.fullName}, welcome to VEYLO! Complete VEYLO Human ID verification to unlock your verified badge.`,
+        ctaUrl: `${env.clientUrl}/verify-identity`,
+      })
+      .catch(() => {});
+
     res.status(201).json({
       success: true,
       data: {
@@ -201,17 +212,34 @@ router.post(
     user.lastSeenAt = new Date();
     await user.save();
 
+    const currentUA = req.headers['user-agent'] || '';
+    const priorSessionsCount = await Session.countDocuments({ user: user._id });
+    const knownDevice = priorSessionsCount > 0
+      ? await Session.findOne({ user: user._id, userAgent: currentUA }).select('_id')
+      : null;
+
     const familyId = uuidv4();
     const refreshToken = issueRefreshToken(user, familyId);
     const session = await Session.create({
       user: user._id,
       refreshTokenHash: hashToken(refreshToken),
       familyId,
-      userAgent: req.headers['user-agent'] || '',
+      userAgent: currentUA,
       ipAddress: req.ip || '',
-      deviceLabel: (req.headers['user-agent'] || 'Web Browser').slice(0, 60),
+      deviceLabel: (currentUA || 'Web Browser').slice(0, 60),
       expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
     });
+
+    if (priorSessionsCount > 0 && !knownDevice) {
+      await sendSecurityAlert({
+        user,
+        io: req.app.get('io'),
+        eventType: 'new_device_login',
+        title: 'New sign-in detected on your VEYLO account',
+        body: `Device: ${session.deviceLabel} · IP: ${req.ip || 'unknown'}. If this was not you, revoke this session immediately.`,
+        link: '/settings/security',
+      }).catch(() => {});
+    }
 
     const accessToken = issueAccessToken(user, session._id);
     setRefreshCookie(res, refreshToken);
@@ -393,8 +421,18 @@ router.post(
       throw new ApiError(400, 'Invalid or expired reset token', 'TOKEN_INVALID');
     }
     const passwordHash = await bcrypt.hash(newPassword, 12);
-    await User.findByIdAndUpdate(payload.sub, { passwordHash });
+    const updatedUser = await User.findByIdAndUpdate(payload.sub, { passwordHash }, { new: true });
     await Session.updateMany({ user: payload.sub }, { isRevoked: true, revokedReason: 'password_reset' });
+    if (updatedUser) {
+      await sendSecurityAlert({
+        user: updatedUser,
+        io: req.app.get('io'),
+        eventType: 'password_reset',
+        title: 'Your VEYLO password was reset',
+        body: 'All active sessions have been signed out for your protection. Contact support if you did not make this change.',
+        link: '/settings/security',
+      }).catch(() => {});
+    }
     res.json({ success: true, message: 'Password updated and all active sessions revoked.' });
   })
 );
@@ -431,6 +469,14 @@ router.post(
     if (!verified) throw new ApiError(400, 'Invalid verification code', 'INVALID_2FA');
     user.twoFactorEnabled = true;
     await user.save();
+    await sendSecurityAlert({
+      user,
+      io: req.app.get('io'),
+      eventType: '2fa_enabled',
+      title: 'Two-factor authentication enabled',
+      body: '2FA (TOTP) is now active on your VEYLO account.',
+      link: '/settings/security',
+    }).catch(() => {});
     res.json({ success: true, message: 'Two-factor authentication enabled' });
   })
 );
@@ -440,8 +486,114 @@ router.post(
   '/2fa/disable',
   authenticate,
   asyncHandler(async (req, res) => {
-    await User.findByIdAndUpdate(req.user._id, { twoFactorEnabled: false, twoFactorSecret: '' });
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user._id,
+      { twoFactorEnabled: false, twoFactorSecret: '' },
+      { new: true }
+    );
+    if (updatedUser) {
+      await sendSecurityAlert({
+        user: updatedUser,
+        io: req.app.get('io'),
+        eventType: '2fa_disabled',
+        title: 'Two-factor authentication disabled',
+        body: '2FA was turned off on your VEYLO account. If you did not do this, change your password immediately.',
+        link: '/settings/security',
+      }).catch(() => {});
+    }
     res.json({ success: true, message: 'Two-factor authentication disabled' });
+  })
+);
+
+// POST /api/v1/auth/phone/request-otp — Request SMS 6-digit OTP verification code
+router.post(
+  '/phone/request-otp',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const phoneNumber = String(req.body?.phoneNumber || req.user.phoneNumber || '').trim();
+    if (phoneNumber.length < 7 || phoneNumber.length > 20) {
+      throw new ApiError(400, 'Please enter a valid phone number', 'INVALID_PHONE');
+    }
+
+    const code = String(crypto.randomInt(100000, 999999));
+    const codeHash = hashToken(code);
+    await cache.set(
+      `otp:phone:${req.user._id}`,
+      { codeHash, phoneNumber, attempts: 0 },
+      600
+    );
+
+    await deliveryService.sendSms({
+      to: phoneNumber,
+      message: `Your VEYLO verification code is ${code}. It expires in 10 minutes.`,
+    });
+
+    res.json({
+      success: true,
+      data: {
+        sent: true,
+        phoneNumber,
+        ...(!env.isProd ? { devOtp: code } : {}),
+      },
+    });
+  })
+);
+
+// POST /api/v1/auth/phone/verify-otp — Verify SMS OTP with 5-attempt lockout
+router.post(
+  '/phone/verify-otp',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const submitted = String(req.body?.code || '').trim();
+    if (!/^\d{6}$/.test(submitted)) {
+      throw new ApiError(400, 'Please enter the 6-digit verification code', 'INVALID_OTP_FORMAT');
+    }
+
+    const cacheKey = `otp:phone:${req.user._id}`;
+    const record = await cache.get(cacheKey);
+    if (!record) {
+      throw new ApiError(400, 'Verification code expired or not requested', 'OTP_EXPIRED');
+    }
+    if ((record.attempts || 0) >= 5) {
+      await cache.del(cacheKey);
+      throw new ApiError(429, 'Too many failed attempts; please request a new code', 'OTP_LOCKED');
+    }
+
+    const providedHash = hashToken(submitted);
+    const matches =
+      providedHash.length === record.codeHash.length &&
+      crypto.timingSafeEqual(Buffer.from(providedHash, 'utf8'), Buffer.from(record.codeHash, 'utf8'));
+
+    if (!matches) {
+      await cache.set(cacheKey, { ...record, attempts: (record.attempts || 0) + 1 }, 600);
+      throw new ApiError(400, 'Incorrect verification code', 'INVALID_OTP');
+    }
+
+    await cache.del(cacheKey);
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user._id,
+      { phoneNumber: record.phoneNumber, phoneVerified: true },
+      { new: true }
+    );
+
+    if (updatedUser) {
+      await sendSecurityAlert({
+        user: updatedUser,
+        io: req.app.get('io'),
+        eventType: 'phone_verified',
+        title: 'Phone number verified',
+        body: `Your phone number (${record.phoneNumber}) is now verified for VEYLO security recovery.`,
+        link: '/settings/security',
+      }).catch(() => {});
+    }
+
+    res.json({
+      success: true,
+      data: {
+        phoneVerified: true,
+        phoneNumber: record.phoneNumber,
+      },
+    });
   })
 );
 

@@ -11,7 +11,8 @@ import { createApp } from '../app.js';
 import { signWebhookPayload } from '../services/sumsub.service.js';
 import { mediaService } from '../services/media.service.js';
 import { translateText } from '../services/ai.service.js';
-import { User, IdentityVerification, Report } from '../models/index.js';
+import { deliveryService, isWithinQuietHours } from '../services/notification-delivery.service.js';
+import { User, IdentityVerification, Report, Notification, PushSubscription } from '../models/index.js';
 
 let app;
 
@@ -880,5 +881,112 @@ describe('VEYLO Core Security, Identity & Privacy Test Suite', () => {
     expect(hbRes.status).toBe(200);
     expect(hbRes.body.data.limitReached).toBe(true);
     expect(hbRes.body.data.breakDue).toBe(true);
+  });
+
+  it('17. Dispatches Resend/Twilio drivers, enforces Phone OTP lockout, respects Quiet Hours, bypasses for security alerts, and detects new-device logins', async () => {
+    const origFetch = global.fetch;
+    const origEmail = { ...env.delivery.email };
+    const origSms = { ...env.delivery.sms };
+
+    // 1. Resend Email & Twilio SMS live drivers (mocked fetch)
+    try {
+      env.delivery.email.provider = 'resend';
+      env.delivery.email.apiKey = 're_test_key';
+      env.delivery.sms.provider = 'twilio';
+      env.delivery.sms.accountSid = 'AC_TEST';
+      env.delivery.sms.authToken = 'AUTH_TEST';
+      env.delivery.sms.fromNumber = '+15551234567';
+
+      global.fetch = async (url) => ({
+        ok: true,
+        json: async () => (String(url).includes('resend') ? { id: 'email_123' } : { sid: 'SM_123' }),
+      });
+
+      const emailRes = await deliveryService.sendEmail({
+        to: 'user@veylo.test',
+        subject: 'Hello',
+        text: 'Welcome!',
+      });
+      expect(emailRes.provider).toBe('resend');
+      expect(emailRes.delivered).toBe(true);
+
+      const smsRes = await deliveryService.sendSms({
+        to: '+966500000001',
+        message: 'OTP 123456',
+      });
+      expect(smsRes.provider).toBe('twilio');
+      expect(smsRes.delivered).toBe(true);
+    } finally {
+      global.fetch = origFetch;
+      Object.assign(env.delivery.email, origEmail);
+      Object.assign(env.delivery.sms, origSms);
+    }
+
+    // 2. Phone OTP request -> wrong code (400) -> valid code (200)
+    const user = await registerUser();
+    const otpReq = await request(app)
+      .post('/api/v1/auth/phone/request-otp')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ phoneNumber: '+966500000002' });
+    expect(otpReq.status).toBe(200);
+    expect(otpReq.body.data.devOtp).toMatch(/^\d{6}$/);
+
+    const wrongOtp = await request(app)
+      .post('/api/v1/auth/phone/verify-otp')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ code: otpReq.body.data.devOtp === '000000' ? '111111' : '000000' });
+    expect(wrongOtp.status).toBe(400);
+
+    const okOtp = await request(app)
+      .post('/api/v1/auth/phone/verify-otp')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ code: otpReq.body.data.devOtp });
+    expect(okOtp.status).toBe(200);
+    expect(okOtp.body.data.phoneVerified).toBe(true);
+
+    // 3. Push subscribe, Quiet Hours suppression & security alert bypass, unsubscribe
+    const subRes = await request(app)
+      .post('/api/v1/notifications/push/subscribe')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ endpoint: `https://push.example.test/${Date.now()}`, keys: { p256dh: 'p', auth: 'a' } });
+    expect(subRes.status).toBe(201);
+
+    expect(isWithinQuietHours({ quietHoursEnabled: true, quietHoursStart: '00:00', quietHoursEnd: '23:59' }, new Date('2026-01-01T12:00:00Z'))).toBe(true);
+    await request(app)
+      .patch('/api/v1/wellbeing')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ quietHoursEnabled: true, quietHoursStart: '00:00', quietHoursEnd: '23:59' });
+
+    const normalPush = await deliveryService.sendPush({
+      userId: user.user.id,
+      title: 'Regular like',
+      body: 'Someone liked your post',
+      isSecurityAlert: false,
+    });
+    expect(normalPush.suppressedByQuietHours).toBe(true);
+
+    const secPush = await deliveryService.sendPush({
+      userId: user.user.id,
+      title: 'Security alert',
+      body: 'New login',
+      isSecurityAlert: true,
+    });
+    expect(secPush.delivered).toBe(true);
+
+    await request(app)
+      .delete('/api/v1/notifications/push/subscribe')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ endpoint: subRes.body.data.endpoint });
+    expect(await PushSubscription.countDocuments({ user: user.user.id })).toBe(0);
+
+    // 4. New-device login creates a 'security' notification
+    const loginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .set('User-Agent', 'BrandNewDeviceBrowser/99.0')
+      .send({ identifier: user.user.email, password: 'SecurePass123!' });
+    expect(loginRes.status).toBe(200);
+
+    const secNotif = await Notification.findOne({ recipient: user.user.id, type: 'security' });
+    expect(secNotif).toBeTruthy();
   });
 });

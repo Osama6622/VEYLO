@@ -18,6 +18,7 @@ const notificationSchema = new mongoose.Schema(
         'event',
         'business',
         'identity',
+        'security',
         'system',
       ],
       required: true,

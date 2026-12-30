@@ -76,7 +76,7 @@ docker compose up --build -d
 | --- | --- | --- |
 | **Admin** | `admin@veylo.app` | `VeyloDev2026!` |
 | **Moderator** | `mod@veylo.app` | `VeyloDev2026!` |
-| **Verified Creator** | `layla@veylo.app` | `VeyloDev2026!` |
+| **Verified Creator** | `osama@veylo.app` | `VeyloDev2026!` |
 | **Verified User** | `tariq@veylo.app` | `VeyloDev2026!` |
 | **Unverified User** | `unverified@veylo.app` | `VeyloDev2026!` |
 

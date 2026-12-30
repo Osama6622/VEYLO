@@ -86,7 +86,16 @@
 
         <!-- Optional Image URL / Drag & Drop Upload -->
         <div v-if="showMedia" class="mb-2 d-flex flex-column gap-2">
-          <MediaDropzone v-model="selectedFile" accept="image/*,video/*" compact />
+          <MediaDropzone
+            v-model="selectedFile"
+            accept="image/*,video/*"
+            compact
+            enable-crop
+            allow-ratio-switch
+            :aspect-ratio="4 / 5"
+            :max-output-width="1440"
+            :min-recommended-width="480"
+          />
           <input v-model="mediaUrl" class="form-control form-control-sm" :placeholder="t('composer.mediaUrlPlaceholder')" />
         </div>
 

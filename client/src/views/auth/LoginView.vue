@@ -13,7 +13,7 @@
         <form @submit.prevent="submit">
           <div class="mb-3">
             <label class="form-label small fw-semibold">{{ t('auth.emailOrUsername') }}</label>
-            <input v-model="identifier" type="text" class="form-control" required placeholder="layla@veylo.app" />
+            <input v-model="identifier" type="text" class="form-control" required placeholder="osama@veylo.app" />
           </div>
           <div class="mb-3">
             <label class="form-label small fw-semibold">{{ t('auth.password') }}</label>
@@ -36,7 +36,7 @@
         <div class="p-3 rounded-3 small" style="background: var(--veylo-surface-2)">
           <div class="fw-semibold mb-1">{{ t('auth.demoAccountsTitle') }}</div>
           <div class="d-flex flex-wrap gap-2 mt-2">
-            <button type="button" class="btn btn-sm veylo-btn-ghost" @click="fillDemo('layla@veylo.app')">{{ t('auth.demoCreator') }}</button>
+            <button type="button" class="btn btn-sm veylo-btn-ghost" @click="fillDemo('osama@veylo.app')">{{ t('auth.demoCreator') }}</button>
             <button type="button" class="btn btn-sm veylo-btn-ghost" @click="fillDemo('tariq@veylo.app')">{{ t('auth.demoVerified') }}</button>
             <button type="button" class="btn btn-sm veylo-btn-ghost" @click="fillDemo('admin@veylo.app')">{{ t('auth.demoAdmin') }}</button>
             <button type="button" class="btn btn-sm veylo-btn-ghost" @click="fillDemo('unverified@veylo.app')">{{ t('auth.demoUnverified') }}</button>

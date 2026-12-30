@@ -1,7 +1,9 @@
 import express from 'express';
-import { Notification } from '../../models/index.js';
+import { env } from '../../config/env.js';
+import { Notification, PushSubscription } from '../../models/index.js';
 import { authenticate } from '../../middleware/auth.middleware.js';
-import { asyncHandler } from '../../middleware/error.middleware.js';
+import { asyncHandler, ApiError } from '../../middleware/error.middleware.js';
+import { deliveryService } from '../../services/notification-delivery.service.js';
 
 const router = express.Router();
 
@@ -23,6 +25,75 @@ router.get(
     ]);
 
     res.json({ success: true, data: { items, unreadCount } });
+  })
+);
+
+// GET /api/v1/notifications/push/vapid-key
+router.get(
+  '/push/vapid-key',
+  authenticate,
+  (_req, res) => {
+    res.json({
+      success: true,
+      data: {
+        provider: env.delivery.push.provider,
+        enabled: env.delivery.push.provider === 'webpush' && Boolean(env.delivery.push.vapidPublicKey),
+        publicKey: env.delivery.push.vapidPublicKey || '',
+      },
+    });
+  }
+);
+
+// POST /api/v1/notifications/push/subscribe
+router.post(
+  '/push/subscribe',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const { endpoint, keys = {} } = req.body || {};
+    if (!endpoint || typeof endpoint !== 'string') {
+      throw new ApiError(400, 'Push subscription endpoint is required', 'INVALID_SUBSCRIPTION');
+    }
+    const sub = await PushSubscription.findOneAndUpdate(
+      { endpoint },
+      {
+        user: req.user._id,
+        endpoint,
+        keys: { p256dh: String(keys.p256dh || ''), auth: String(keys.auth || '') },
+        userAgent: req.headers['user-agent'] || '',
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    res.status(201).json({ success: true, data: { id: sub._id, endpoint: sub.endpoint } });
+  })
+);
+
+// DELETE /api/v1/notifications/push/subscribe
+router.delete(
+  '/push/subscribe',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const endpoint = req.body?.endpoint || req.query?.endpoint;
+    if (endpoint) {
+      await PushSubscription.deleteOne({ user: req.user._id, endpoint: String(endpoint) });
+    } else {
+      await PushSubscription.deleteMany({ user: req.user._id });
+    }
+    res.json({ success: true });
+  })
+);
+
+// POST /api/v1/notifications/push/test
+router.post(
+  '/push/test',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const result = await deliveryService.sendPush({
+      userId: req.user._id,
+      title: 'VEYLO Browser Push Active',
+      body: 'Real-time notifications are working cleanly.',
+      link: '/notifications',
+    });
+    res.json({ success: true, data: result });
   })
 );
 

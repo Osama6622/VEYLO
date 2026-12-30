@@ -113,11 +113,24 @@
     <div v-if="post.media && post.media.length" class="mb-2">
       <div class="row g-2">
         <div v-for="m in post.media" :key="m._id" :class="post.media.length === 1 ? 'col-12' : 'col-6'">
+          <div
+            v-if="m.kind === 'image' && post.media.length === 1"
+            class="veylo-post-media-frame"
+          >
+            <img
+              :src="m.url"
+              class="veylo-post-media-img"
+              loading="lazy"
+              :alt="t('post.attachmentAlt')"
+              :title="t('post.openLightbox')"
+              @click="openLightbox(m.url)"
+            />
+          </div>
           <img
-            v-if="m.kind === 'image'"
+            v-else-if="m.kind === 'image'"
             :src="m.url"
-            class="img-fluid rounded-3 w-100"
-            style="max-height: 420px; object-fit: cover; cursor: zoom-in"
+            class="rounded-3 w-100"
+            style="aspect-ratio: 1 / 1; object-fit: cover; cursor: zoom-in"
             loading="lazy"
             :alt="t('post.attachmentAlt')"
             :title="t('post.openLightbox')"
@@ -998,5 +1011,23 @@ onUnmounted(() => {
 }
 .veylo-reaction-option:hover {
   transform: scale(1.24) translateY(-2px);
+}
+.veylo-post-media-frame {
+  background: var(--veylo-surface-2);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  max-height: 540px;
+}
+.veylo-post-media-img {
+  max-height: 540px;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+  cursor: zoom-in;
 }
 </style>

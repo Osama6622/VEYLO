@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
 import MediaDropzone from '@/components/common/MediaDropzone.vue';
+import ImageCropperModal from '@/components/common/ImageCropperModal.vue';
 import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
 import ReputationBadge from '@/components/common/ReputationBadge.vue';
 import StoryViewerModal from '@/components/stories/StoryViewerModal.vue';
@@ -1014,5 +1015,126 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
     getSpy.mockRestore();
     postSpy.mockRestore();
     store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('supports Phone OTP verification and Test Push inside SettingsView', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u_set7', fullName: 'Tariq', username: 'tariq', role: 'verified', phoneVerified: false },
+      accessToken: 'tok_test',
+    });
+
+    const getSpy = vi.spyOn(api, 'get').mockImplementation((url) => {
+      if (url === '/auth/sessions') return Promise.resolve({ data: { data: [] } });
+      if (url === '/auth/me') {
+        return Promise.resolve({
+          data: { data: { user: { id: 'u_set7', fullName: 'Tariq', username: 'tariq', role: 'verified', phoneVerified: true } } },
+        });
+      }
+      if (url.startsWith('/messaging/conversations')) return Promise.resolve({ data: { data: [] } });
+      return Promise.resolve({ data: { data: { items: [], unreadCount: 0, totalUnread: 0 } } });
+    });
+
+    const postSpy = vi.spyOn(api, 'post').mockImplementation((url) => {
+      if (url === '/auth/phone/request-otp') {
+        return Promise.resolve({ data: { data: { sent: true, devOtp: '654321' } } });
+      }
+      if (url === '/auth/phone/verify-otp') {
+        return Promise.resolve({ data: { data: { phoneVerified: true, phoneNumber: '+966500000099' } } });
+      }
+      return Promise.resolve({ data: { data: { delivered: true } } });
+    });
+
+    await router.push('/settings/security');
+    await router.isReady();
+    const wrapper = mount(SettingsView, {
+      global: { plugins: [store, router] },
+    });
+    await flushPromises();
+
+    await wrapper.find('input[type="tel"]').setValue('+966500000099');
+    await wrapper.findAll('button').find((b) => b.text().includes('Send Code')).trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('654321');
+
+    await wrapper.find('input[placeholder="6-digit code"]').setValue('654321');
+    await wrapper.findAll('button').find((b) => b.text().includes('Verify Phone')).trigger('click');
+    await flushPromises();
+    expect(postSpy).toHaveBeenCalledWith('/auth/phone/verify-otp', { code: '654321' });
+
+    await router.push('/settings/notifications');
+    await flushPromises();
+    await wrapper.findAll('button').find((b) => b.text().includes('Send Test Push')).trigger('click');
+    await flushPromises();
+    expect(postSpy).toHaveBeenCalledWith('/notifications/push/test');
+
+    wrapper.unmount();
+    getSpy.mockRestore();
+    postSpy.mockRestore();
+    store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('renders ImageCropperModal presets, zoom/rotate controls and emits use-original', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    const file = new File(['img-bytes'], 'portrait.jpg', { type: 'image/jpeg' });
+    const wrapper = mount(ImageCropperModal, {
+      props: {
+        show: true,
+        file,
+        allowRatioSwitch: true,
+        aspectRatio: 4 / 5,
+      },
+      global: { plugins: [store] },
+    });
+    await flushPromises();
+
+    expect(document.body.textContent).toContain('Crop & Adjust Image');
+    expect(document.body.textContent).toContain('Original');
+    expect(document.body.textContent).toContain('1:1 Square');
+    expect(document.body.textContent).toContain('4:5 Portrait');
+    expect(document.body.textContent).toContain('16:9 Wide');
+    expect(document.body.textContent).toContain('9:16 Story');
+    expect(document.body.querySelector('#veyloCropZoom')).not.toBeNull();
+    expect(document.body.textContent).toContain('Rotate');
+
+    const buttons = Array.from(document.body.querySelectorAll('button'));
+    const useOriginalBtn = buttons.find((b) => b.textContent.includes('Use Original'));
+    expect(useOriginalBtn).toBeTruthy();
+    useOriginalBtn.click();
+    await flushPromises();
+    expect(wrapper.emitted('use-original')?.[0]?.[0]).toBe(file);
+
+    wrapper.unmount();
+  });
+
+  it('opens ImageCropperModal on image drop when MediaDropzone enableCrop is true', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    const file = new File(['photo-bytes'], 'avatar.png', { type: 'image/png' });
+    const wrapper = mount(MediaDropzone, {
+      props: {
+        accept: 'image/*',
+        modelValue: null,
+        enableCrop: true,
+        circular: true,
+        aspectRatio: 1,
+      },
+      global: { plugins: [store] },
+    });
+
+    await wrapper.trigger('drop', { dataTransfer: { files: [file] } });
+    await flushPromises();
+
+    expect(wrapper.emitted('update:modelValue')).toBeFalsy();
+    expect(document.body.textContent).toContain('Crop & Adjust Image');
+
+    const buttons = Array.from(document.body.querySelectorAll('button'));
+    const useOriginalBtn = buttons.find((b) => b.textContent.includes('Use Original'));
+    useOriginalBtn.click();
+    await flushPromises();
+
+    expect(wrapper.emitted('update:modelValue')?.[0]?.[0]).toBe(file);
+    expect(wrapper.emitted('select')?.[0]?.[0]).toBe(file);
+
+    wrapper.unmount();
   });
 });

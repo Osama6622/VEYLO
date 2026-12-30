@@ -121,3 +121,36 @@ Administrators control Reel content safety dynamically from:
 2. **Video Frame Vision AI Screening (Async Worker)**: When `ffmpeg` and a live Vision AI key (`AI_PROVIDER=openai` or `gemini`) are configured, [media.queue.js](file:///Users/osamanoshy/Dev/VEYLO/server/src/jobs/media.queue.js) extracts up to 3 sample JPEG frames (`0.5s`, `2.5s`, `5s`) and scores them for nudity/pornography and dance via `moderateVideoFrames()`. Flagged Reels are automatically rejected or moved to `pending_review` and hidden from public `/api/v1/reels`.
 3. **Human Review Queue & Reporting**: Community members can report any Reel directly from the player action rail, and moderators review flagged Reels in `/admin/reels`.
 
+---
+
+## 5. Outbound Delivery (Email, SMS/OTP & Browser Web Push)
+
+All outbound delivery channels sit behind [notification-delivery.service.js](file:///Users/osamanoshy/Dev/VEYLO/server/src/services/notification-delivery.service.js) with automatic `console` fallbacks for local development.
+
+### Email (`Resend` or `Postmark`)
+```env
+EMAIL_PROVIDER=resend        # console | resend | postmark
+EMAIL_API_KEY=re_xxxxxxxx
+EMAIL_FROM=VEYLO <no-reply@veylo.app>
+```
+
+### SMS / OTP (`Twilio`)
+```env
+SMS_PROVIDER=twilio          # console | twilio
+TWILIO_ACCOUNT_SID=ACxxxxxxxx
+TWILIO_AUTH_TOKEN=xxxxxxxx
+TWILIO_FROM_NUMBER=+15550001234
+```
+In non-production environments, `POST /api/v1/auth/phone/request-otp` returns `devOtp` so local developers can verify Phone OTP flows end-to-end without SMS spend.
+
+### Browser Web Push (RFC 8292 VAPID + `/sw.js`)
+```env
+PUSH_PROVIDER=webpush        # console | webpush
+VAPID_PUBLIC_KEY=<base64url_public_key>
+VAPID_PRIVATE_KEY=<base64url_pkcs8_private_key>
+VAPID_SUBJECT=mailto:security@veylo.app
+```
+- Generate a VAPID keypair anytime with `npx web-push generate-vapid-keys`.
+- Normal pushes automatically respect **Digital Wellbeing Quiet Hours**, while **Security Alerts** (new-device sign-in, password reset, 2FA change, phone verification) always bypass quiet hours.
+
+

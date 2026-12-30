@@ -32,3 +32,4 @@ export { Subscription } from './Subscription.js';
 export { AuditLog } from './AuditLog.js';
 export { SharedMemory } from './SharedMemory.js';
 export { PlatformPolicy } from './PlatformPolicy.js';
+export { PushSubscription } from './PushSubscription.js';

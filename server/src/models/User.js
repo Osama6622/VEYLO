@@ -21,6 +21,7 @@ const userSchema = new mongoose.Schema(
       index: true,
     },
     phoneNumber: { type: String, trim: true, default: '' },
+    phoneVerified: { type: Boolean, default: false },
     countryCode: { type: String, uppercase: true, trim: true, default: 'US' },
     passwordHash: { type: String, required: true, select: false },
 
