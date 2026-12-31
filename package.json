@@ -14,6 +14,7 @@
     "seed": "npm --prefix server run seed",
     "test:server": "npm --prefix server test",
     "test:client": "npm --prefix client test",
+    "test:e2e": "npm --prefix client run test:e2e",
     "test": "npm run test:server && npm run test:client"
   }
 }

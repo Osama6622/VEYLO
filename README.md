@@ -94,10 +94,13 @@ Configure optional live keys in `.env` — inspect readiness anytime at `GET htt
 ## Automated Testing & Build
 
 ```bash
-npm run test:server   # 16 backend security, Human ID concurrency, E2EE, Reels safety, SSRF & API tests
-npm run test:client   # 25 frontend Vue 3 component, Vuex, WebCrypto E2EE, RTL & 1:1 EN/AR i18n parity tests
+npm run test:server   # Backend security, Human ID concurrency, E2EE, Reels safety, SSRF & API tests
+npm run test:client   # Frontend Vue 3 component, Vuex, WebCrypto E2EE, RTL & 1:1 EN/AR i18n parity tests
 npm run build:client  # Production Vite bundle verification
+npm run test:e2e      # Playwright Chromium E2E, desktop/mobile iPhone SE RTL & WCAG A/AA axe-core QA
 ```
+
+> Playwright runs against an isolated in-memory backend on port `5055` and Vite dev server on port `5174`, so it never modifies your local MongoDB database. To inspect the HTML report after a run, execute `npm --prefix client run test:e2e:report`.
 
 ---
 

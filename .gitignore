@@ -6,5 +6,8 @@ server/uploads/*
 !server/uploads/.gitkeep
 server/.data/
 coverage/
+client/playwright-report/
+client/test-results/
+client/blob-report/
 .DS_Store
 *.log
