@@ -40,7 +40,7 @@ test.describe('Authentication & VEYLO Human ID', () => {
     await page.getByRole('button', { name: /Start|Retry/i }).click();
 
     await expect(page.locator('span.badge', { hasText: 'SANDBOX' })).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByRole('button', { name: /Simulate Approve/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Approve Human ID/i })).toBeVisible();
 
     expect(errors, `Uncaught page errors: ${errors.join('; ')}`).toEqual([]);
   });

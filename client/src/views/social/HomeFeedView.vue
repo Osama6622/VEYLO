@@ -158,7 +158,7 @@
           <h6 class="fw-bold mb-3">{{ t('feed.suggestedTitle') }}</h6>
           <div v-for="u in suggested" :key="u._id" class="d-flex align-items-center justify-content-between mb-2">
             <router-link :to="`/profile/${u.username}`" class="d-flex align-items-center gap-2 text-decoration-none">
-              <img :src="u.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${u.username}`" class="veylo-avatar" style="width: 36px; height: 36px" />
+              <img :src="u.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${u.username}`" class="veylo-avatar" style="width: 36px; height: 36px" :alt="u.fullName" />
               <div>
                 <div class="small fw-semibold" style="color: var(--veylo-text)">{{ u.fullName }}</div>
                 <div class="small veylo-text-muted">@{{ u.username }}</div>

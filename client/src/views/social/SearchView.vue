@@ -18,7 +18,7 @@
       <div class="row g-2">
         <div v-for="u in results.people" :key="u._id" class="col-md-6">
           <router-link :to="`/profile/${u.username}`" class="d-flex align-items-center gap-2 p-2 rounded text-decoration-none" style="background: var(--veylo-surface-2)">
-            <img :src="u.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${u.username}`" class="veylo-avatar" />
+            <img :src="u.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${u.username}`" class="veylo-avatar" :alt="u.fullName" />
             <div>
               <div class="fw-semibold" style="color: var(--veylo-text)">{{ u.fullName }} <HumanIdBadge :verified="u.isVerifiedHuman" compact /></div>
               <div class="small veylo-text-muted">@{{ u.username }}</div>

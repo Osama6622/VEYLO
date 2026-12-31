@@ -15,13 +15,13 @@ test.describe('Feed Composer, Interactions & Image Cropper', () => {
     await textarea.fill(postText);
 
     // Open EmojiPickerButton and pick an emoji
-    const emojiBtn = page.locator('button[title*="emoji" i], button[aria-label*="emoji" i]').first();
-    if (await emojiBtn.isVisible().catch(() => false)) {
-      await emojiBtn.click();
-      const firstEmoji = page.locator('.veylo-emoji-grid button, .veylo-emoji-popover button').first();
-      if (await firstEmoji.isVisible().catch(() => false)) {
-        await firstEmoji.click();
-      }
+    const emojiBtn = page.getByRole('button', { name: /Add emoji/i }).first();
+    await emojiBtn.click();
+    const emojiDialog = page.getByRole('dialog', { name: /Add emoji/i });
+    await expect(emojiDialog).toBeVisible();
+    await emojiDialog.getByRole('button', { name: '😊' }).first().click();
+    if (await emojiDialog.isVisible().catch(() => false)) {
+      await page.keyboard.press('Escape');
     }
 
     await page.getByRole('button', { name: /^Publish$/i }).click();
@@ -50,7 +50,7 @@ test.describe('Feed Composer, Interactions & Image Cropper', () => {
     await deleteIconBtn.click();
     const confirmDialog = page.locator('[role="dialog"]').last();
     await expect(confirmDialog).toBeVisible();
-    await confirmDialog.getByRole('button', { name: /^Delete$/i }).click();
+    await confirmDialog.getByRole('button', { name: /Delete Post/i }).click();
     await expect(page.locator('article', { hasText: `#${uniqueTag}` })).toHaveCount(0, { timeout: 10_000 });
 
     expect(errors, `Uncaught page errors: ${errors.join('; ')}`).toEqual([]);

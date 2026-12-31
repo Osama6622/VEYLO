@@ -43,7 +43,7 @@
             class="veylo-pill text-decoration-none d-inline-flex align-items-center gap-1"
           >
             <bdi dir="auto">#{{ tag.tag }}</bdi>
-            <span class="opacity-75">({{ tag.postsCount }})</span>
+            <span class="veylo-text-muted">({{ tag.postsCount }})</span>
           </router-link>
         </div>
       </div>

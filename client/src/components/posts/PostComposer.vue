@@ -197,7 +197,7 @@
               <i class="bi bi-file-earmark-richtext"></i>
             </button>
 
-            <select v-model="visibility" class="form-select form-select-sm w-auto">
+            <select v-model="visibility" class="form-select form-select-sm w-auto" :aria-label="t('composer.audienceLabel')">
               <option value="public">🌍 {{ t('common.public') }}</option>
               <option value="followers">👥 {{ t('common.followers') }}</option>
               <option value="friends">💜 {{ t('common.friends') }}</option>
@@ -205,7 +205,7 @@
               <option value="private">🔒 {{ t('common.onlyMe') }}</option>
             </select>
 
-            <select v-if="visibility === 'circle'" v-model="circleId" class="form-select form-select-sm w-auto">
+            <select v-if="visibility === 'circle'" v-model="circleId" class="form-select form-select-sm w-auto" :aria-label="t('composer.veyloCircle')">
               <option v-for="c in circles" :key="c._id" :value="c._id">{{ c.name }}</option>
             </select>
           </div>

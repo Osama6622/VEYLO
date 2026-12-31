@@ -191,7 +191,13 @@
               />
             </router-link>
 
-            <button class="btn btn-sm veylo-btn-ghost px-2" type="button" @click="handleLogout" :title="t('nav.logout')">
+            <button
+              class="btn btn-sm veylo-btn-ghost px-2"
+              type="button"
+              :aria-label="t('nav.logout')"
+              :title="t('nav.logout')"
+              @click="handleLogout"
+            >
               <i class="bi bi-box-arrow-right"></i>
             </button>
           </template>

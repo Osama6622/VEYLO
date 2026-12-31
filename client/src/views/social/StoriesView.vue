@@ -60,7 +60,7 @@
               class="w-100 rounded"
               style="max-height: 210px"
             ></video>
-            <img v-else-if="s.mediaUrl" :src="s.mediaUrl" class="img-fluid rounded" style="max-height: 210px; object-fit: cover" />
+            <img v-else-if="s.mediaUrl" :src="s.mediaUrl" class="img-fluid rounded" style="max-height: 210px; object-fit: cover" :alt="s.caption || s.author?.fullName || ''" />
             <div v-else class="fw-bold">{{ s.caption }}</div>
           </div>
           <div class="p-2 d-flex justify-content-between align-items-center small">

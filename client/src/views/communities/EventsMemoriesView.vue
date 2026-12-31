@@ -30,7 +30,7 @@
           <p class="small veylo-text-muted mb-2">{{ m.description }}</p>
           <div class="row g-2">
             <div v-for="item in m.items" :key="item._id" class="col-6">
-              <img :src="item.mediaUrl" class="img-fluid rounded-3 w-100" style="height: 130px; object-fit: cover" />
+              <img :src="item.mediaUrl" class="img-fluid rounded-3 w-100" style="height: 130px; object-fit: cover" :alt="item.caption || m.title || ''" />
               <div class="small veylo-text-muted mt-1">{{ item.caption }}</div>
             </div>
           </div>

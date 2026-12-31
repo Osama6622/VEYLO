@@ -87,6 +87,50 @@ h1, h2, h3, h4, h5, .veylo-display {
   color: var(--veylo-text-muted) !important;
 }
 
+/* WCAG 2.1 AA contrast alignment for Bootstrap utility classes */
+:root .text-primary,
+[data-theme='light'] .text-primary {
+  color: #4338ca !important;
+}
+:root .bg-primary-subtle,
+[data-theme='light'] .bg-primary-subtle {
+  background-color: #e0e7ff !important;
+}
+:root .text-success,
+[data-theme='light'] .text-success {
+  color: #146c43 !important;
+}
+:root .text-secondary,
+[data-theme='light'] .text-secondary {
+  color: #475569 !important;
+}
+:root code,
+[data-theme='light'] code {
+  color: #9d174d;
+}
+[data-theme='dark'] .text-primary {
+  color: #a5b4fc !important;
+}
+[data-theme='dark'] .bg-primary-subtle {
+  background-color: rgba(99, 102, 241, 0.22) !important;
+}
+[data-theme='dark'] .text-success {
+  color: #6ee7b7 !important;
+}
+[data-theme='dark'] .text-secondary {
+  color: #cbd5e1 !important;
+}
+[data-theme='dark'] code {
+  color: #f9a8d4;
+}
+.veylo-context-box a {
+  color: #4338ca;
+  font-weight: 500;
+}
+[data-theme='dark'] .veylo-context-box a {
+  color: #a5b4fc;
+}
+
 .veylo-gradient-text {
   background: var(--veylo-gradient);
   -webkit-background-clip: text;

@@ -19,6 +19,7 @@
             :src="profile.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${profile.username}`"
             class="rounded-circle border border-4 bg-white"
             style="width: 108px; height: 108px; object-fit: cover; border-color: var(--veylo-surface) !important"
+            :alt="profile.fullName"
           />
           <div class="d-flex flex-wrap gap-2">
             <router-link v-if="isOwnProfile" to="/profile/edit" class="btn btn-sm veylo-btn-primary">{{ t('profile.editProfile') }}</router-link>
@@ -77,7 +78,7 @@
       <h5 class="fw-bold mb-3">{{ t(`profile.listModes.${listMode}`) }}</h5>
       <div v-for="u in userList" :key="u._id" class="d-flex align-items-center justify-content-between py-2 border-bottom">
         <router-link :to="`/profile/${u.username}`" class="d-flex align-items-center gap-2 text-decoration-none">
-          <img :src="u.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${u.username}`" class="veylo-avatar" />
+          <img :src="u.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${u.username}`" class="veylo-avatar" :alt="u.fullName" />
           <div>
             <div class="fw-semibold" style="color: var(--veylo-text)">{{ u.fullName }}</div>
             <div class="small veylo-text-muted">@{{ u.username }}</div>

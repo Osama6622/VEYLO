@@ -35,13 +35,12 @@ test.describe('Stories, Reels, Messaging & Admin Console', () => {
     const firstConvo = page.locator('.list-group-item').first();
     await expect(firstConvo).toBeVisible({ timeout: 10_000 });
     await firstConvo.click();
-    const msgInput = page.locator('input[placeholder*="message" i], textarea[placeholder*="message" i]').first();
-    if (await msgInput.isVisible().catch(() => false)) {
-      const msgText = `Playwright live ping ${Date.now()}`;
-      await msgInput.fill(msgText);
-      await msgInput.press('Enter');
-      await expect(page.getByText(msgText)).toBeVisible({ timeout: 10_000 });
-    }
+    const msgInput = page.getByRole('textbox', { name: /Write a message/i });
+    await expect(msgInput).toBeVisible({ timeout: 10_000 });
+    const msgText = `Playwright live ping ${Date.now()}`;
+    await msgInput.fill(msgText);
+    await msgInput.press('Enter');
+    await expect(page.getByText(msgText).last()).toBeVisible({ timeout: 10_000 });
 
     expect(errors, `Uncaught page errors: ${errors.join('; ')}`).toEqual([]);
   });
