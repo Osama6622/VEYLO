@@ -154,3 +154,23 @@ VAPID_SUBJECT=mailto:security@veylo.app
 - Normal pushes automatically respect **Digital Wellbeing Quiet Hours**, while **Security Alerts** (new-device sign-in, password reset, 2FA change, phone verification) always bypass quiet hours.
 
 
+
+
+---
+
+## 5. Payments, Creator Tips & Payouts (`Stripe` / `Moyasar` / `Tap`)
+
+VEYLO ships with modular live adapters behind `FEATURE_PAYMENTS=true` (otherwise transparently operating in `sandbox_instant` mode for local development):
+
+| Provider | Region | Required Env Vars |
+| --- | --- | --- |
+| **Stripe** | Global | `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
+| **Moyasar** | Saudi Arabia / GCC (`mada`, Apple Pay, cards) | `PAYMENT_PROVIDER=moyasar`, `MOYASAR_SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET` |
+| **Tap Payments** | MENA (`KNET`, `mada`, cards) | `PAYMENT_PROVIDER=tap`, `TAP_SECRET_KEY`, `PAYMENT_WEBHOOK_SECRET` |
+
+### Key Endpoints
+- **Creator Tips**: `POST /api/v1/commerce/creators/:creatorId/tip` (`90%` creator / `10%` platform fee by default via `PLATFORM_FEE_RATE`).
+- **Fan Subscriptions & Platform Tiers**: `POST /api/v1/commerce/subscriptions/subscribe` & `POST /api/v1/commerce/subscriptions/cancel`.
+- **Creator Payout Requests**: `GET / POST /api/v1/commerce/creator/payouts` (enforces minimum `10` and `amount <= availableBalance`).
+- **Signed Webhook**: `POST /api/v1/commerce/webhooks/payments` (verifies `stripe-signature` or `x-veylo-payment-signature` via timing-safe HMAC-SHA256 on raw body; idempotent on unique `providerReference`).
+- **Admin Payout Queue**: `GET /api/v1/admin/payouts` & `PATCH /api/v1/admin/payouts/:id` (`approve` | `mark_paid` | `reject`, writes immutable `AuditLog`).

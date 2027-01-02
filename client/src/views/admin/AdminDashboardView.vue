@@ -287,7 +287,70 @@
       </table>
     </div>
 
-    <!-- 7. Generic Content Management (posts, comments, groups, businesses, marketplace, subscriptions) -->
+    <!-- 7. Subscriptions & Creator Payout Requests -->
+    <div v-else-if="section === 'subscriptions'" class="d-flex flex-column gap-3">
+      <div class="veylo-card p-3 table-responsive">
+        <h6 class="fw-bold mb-3">{{ t('admin.payoutQueueTitle') }}</h6>
+        <table class="table table-sm small align-middle mb-0">
+          <thead>
+            <tr>
+              <th>{{ t('admin.columns.user') }}</th>
+              <th>{{ t('commerce.tipAmountLabel') }}</th>
+              <th>{{ t('commerce.payoutMethodLabel') }}</th>
+              <th>{{ t('admin.columns.status') }}</th>
+              <th>{{ t('admin.columns.actions') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="p in payouts" :key="p._id">
+              <td><strong>{{ p.creator?.fullName }}</strong> <span class="veylo-text-muted">@{{ p.creator?.username }}</span></td>
+              <td class="fw-semibold">{{ p.currency }} {{ Number(p.amount).toFixed(2) }}</td>
+              <td>{{ p.method }} · <code>{{ p.destinationLabel }}</code></td>
+              <td><span class="badge bg-secondary-subtle text-secondary">{{ p.status }}</span></td>
+              <td>
+                <div v-if="p.status !== 'paid' && p.status !== 'rejected'" class="d-flex gap-1">
+                  <button v-if="p.status === 'pending'" class="btn btn-sm btn-outline-primary py-0 px-2" @click="reviewPayout(p._id, 'approve')">
+                    {{ t('common.approve') }}
+                  </button>
+                  <button class="btn btn-sm btn-success py-0 px-2" @click="reviewPayout(p._id, 'mark_paid')">
+                    {{ t('admin.markPaidBtn') }}
+                  </button>
+                  <button class="btn btn-sm btn-outline-danger py-0 px-2" @click="reviewPayout(p._id, 'reject')">
+                    {{ t('common.reject') }}
+                  </button>
+                </div>
+                <span v-else class="veylo-text-muted">—</span>
+              </td>
+            </tr>
+            <tr v-if="!payouts.length">
+              <td colspan="5" class="text-center veylo-text-muted py-3">{{ t('admin.noPayouts') }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="veylo-card p-3 table-responsive">
+        <h6 class="fw-bold mb-3">{{ t('admin.managementHeading', { section: t(`admin.tabs.${section}`) }) }}</h6>
+        <table class="table table-sm small mb-0">
+          <thead>
+            <tr>
+              <th>{{ t('admin.columns.item') }}</th>
+              <th>{{ t('admin.columns.status') }}</th>
+              <th>{{ t('admin.columns.created') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in contentRows" :key="row._id">
+              <td>{{ row.user?.fullName || row.tier }} <span class="veylo-text-muted">({{ row.tier }})</span></td>
+              <td>{{ row.status }}</td>
+              <td>{{ new Date(row.createdAt).toLocaleDateString(locale) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 8. Generic Content Management (posts, comments, groups, businesses, marketplace) -->
     <div v-else class="veylo-card p-3 table-responsive">
       <h6 class="fw-bold mb-3">{{ t('admin.managementHeading', { section: t(`admin.tabs.${section}`) }) }}</h6>
       <table class="table table-sm small mb-0">
@@ -356,6 +419,7 @@ const reelPolicy = ref({
 const customKeywordsInput = ref('');
 const auditLogs = ref([]);
 const contentRows = ref([]);
+const payouts = ref([]);
 
 function kpiLabel(key) {
   const translated = t(`admin.kpis.${key}`);
@@ -394,6 +458,13 @@ async function loadSection() {
   } else if (s === 'audit-logs') {
     const { data } = await api.get('/admin/audit-logs');
     auditLogs.value = data.data;
+  } else if (s === 'subscriptions') {
+    const [subRes, payRes] = await Promise.all([
+      api.get('/admin/content/subscriptions'),
+      api.get('/admin/payouts'),
+    ]);
+    contentRows.value = subRes.data.data;
+    payouts.value = payRes.data.data;
   } else {
     const { data } = await api.get(`/admin/content/${s}`);
     contentRows.value = data.data;
@@ -419,6 +490,12 @@ async function resolveReport(id, action) {
   await api.patch(`/admin/reports/${id}`, { status: 'resolved', action });
   await loadSection();
   store.dispatch('ui/notify', { message: t('admin.reportResolvedToast'), variant: 'success' });
+}
+
+async function reviewPayout(id, action) {
+  await api.patch(`/admin/payouts/${id}`, { action });
+  await loadSection();
+  store.dispatch('ui/notify', { message: t('admin.payoutUpdatedToast'), variant: 'success' });
 }
 
 async function toggleFlag(flag, enabled) {

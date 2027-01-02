@@ -12,6 +12,8 @@ import {
   Report,
   ModerationAction,
   Subscription,
+  PayoutRequest,
+  Notification,
   AuditLog,
 } from '../../models/index.js';
 import { authenticate, requireRoles, recordAudit } from '../../middleware/auth.middleware.js';
@@ -370,6 +372,70 @@ router.patch(
       metadata: { enabled },
     });
     res.json({ success: true, data: flags });
+  })
+);
+
+// GET /api/v1/admin/payouts — Creator payout queue
+router.get(
+  '/payouts',
+  asyncHandler(async (_req, res) => {
+    const payouts = await PayoutRequest.find()
+      .sort({ createdAt: -1 })
+      .limit(80)
+      .populate('creator', 'fullName username email isVerifiedHuman');
+    res.json({ success: true, data: payouts });
+  })
+);
+
+// PATCH /api/v1/admin/payouts/:id — Approve, mark paid, or reject a payout request
+router.patch(
+  '/payouts/:id',
+  requireRoles('admin'),
+  asyncHandler(async (req, res) => {
+    const { action, reviewNotes = '' } = req.body || {};
+    const statusMap = {
+      approve: 'approved',
+      mark_paid: 'paid',
+      reject: 'rejected',
+    };
+    const nextStatus = statusMap[action];
+    if (!nextStatus) {
+      throw new ApiError(400, 'Invalid payout action (approve | mark_paid | reject)', 'INVALID_ACTION');
+    }
+
+    const payout = await PayoutRequest.findById(req.params.id);
+    if (!payout) throw new ApiError(404, 'Payout request not found', 'NOT_FOUND');
+
+    payout.status = nextStatus;
+    payout.reviewedBy = req.user._id;
+    payout.reviewNotes = String(reviewNotes || '').slice(0, 300);
+    if (nextStatus === 'paid') {
+      payout.paidAt = new Date();
+    }
+    await payout.save();
+
+    await recordAudit(req, {
+      action: `admin.payout_${action}`,
+      targetType: 'payout_request',
+      targetId: String(payout._id),
+      metadata: {
+        creatorId: String(payout.creator),
+        amount: payout.amount,
+        currency: payout.currency,
+        nextStatus,
+      },
+    });
+
+    await Notification.create({
+      recipient: payout.creator,
+      actor: req.user._id,
+      type: 'system',
+      title: `Payout request ${nextStatus.replace('_', ' ')}`,
+      body: `${payout.amount} ${payout.currency} • ${payout.destinationLabel}`,
+      link: '/creator',
+    });
+
+    res.json({ success: true, data: payout });
   })
 );
 

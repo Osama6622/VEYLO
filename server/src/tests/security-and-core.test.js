@@ -14,7 +14,8 @@ import { signWebhookPayload } from '../services/sumsub.service.js';
 import { mediaService } from '../services/media.service.js';
 import { translateText } from '../services/ai.service.js';
 import { deliveryService, isWithinQuietHours } from '../services/notification-delivery.service.js';
-import { User, IdentityVerification, Report, Notification, PushSubscription, Follow } from '../models/index.js';
+import { signStripePayload } from '../services/payment.service.js';
+import { User, IdentityVerification, Report, Notification, PushSubscription, Follow, Transaction, PayoutRequest, AuditLog } from '../models/index.js';
 
 let app;
 
@@ -1176,5 +1177,136 @@ describe('VEYLO Core Security, Identity & Privacy Test Suite', () => {
         sumsub: { webhookSecret: 'secure_webhook_value' },
       })
     ).toThrow(/Unsafe production environment/);
+  });
+
+  it('20. Handles creator tips (90/10 split), fan subscriptions, payout overdraft guard, admin payout approval, and idempotent signed Stripe webhooks', async () => {
+    const creator = await registerUser({
+      fullName: 'Creator Paid',
+      username: 'creator_p10',
+      email: 'creator_p10@test.local',
+    });
+    const fan = await registerUser({
+      fullName: 'Fan Supporter',
+      username: 'fan_p10',
+      email: 'fan_p10@test.local',
+    });
+    const admin = await registerUser({
+      fullName: 'Admin Finance',
+      username: 'admin_p10',
+      email: 'admin_p10@test.local',
+    });
+    await User.findByIdAndUpdate(admin.user.id, { role: 'admin' });
+
+    // Self-tipping forbidden
+    const selfTip = await request(app)
+      .post(`/api/v1/commerce/creators/${creator.user.id}/tip`)
+      .set('Authorization', `Bearer ${creator.token}`)
+      .send({ amount: 10, currency: 'USD' });
+    expect(selfTip.status).toBe(400);
+
+    // Fan tips creator $20 -> 90/10 split ($18 net / $2 fee)
+    const tipRes = await request(app)
+      .post(`/api/v1/commerce/creators/${creator.user.id}/tip`)
+      .set('Authorization', `Bearer ${fan.token}`)
+      .send({ amount: 20, currency: 'USD', message: 'Awesome guide!' });
+    expect(tipRes.status).toBe(201);
+    expect(tipRes.body.data.split).toEqual({
+      grossAmount: 20,
+      platformFee: 2,
+      netAmount: 18,
+    });
+
+    // Fan subscribes to creator ($4.99 -> $4.49 net / $0.50 fee)
+    const subRes = await request(app)
+      .post('/api/v1/commerce/subscriptions/subscribe')
+      .set('Authorization', `Bearer ${fan.token}`)
+      .send({ creatorId: creator.user.id });
+    expect(subRes.status).toBe(200);
+    expect(subRes.body.data.split.netAmount).toBe(4.49);
+
+    // Creator dashboard shows accurate availableBalance ($18 + $4.49 = $22.49)
+    const dashBefore = await request(app)
+      .get('/api/v1/commerce/creator/dashboard')
+      .set('Authorization', `Bearer ${creator.token}`);
+    expect(dashBefore.status).toBe(200);
+    expect(dashBefore.body.data.earnings.availableBalance).toBe(22.49);
+
+    // Overdraft payout rejected (400)
+    const badPayout = await request(app)
+      .post('/api/v1/commerce/creator/payouts')
+      .set('Authorization', `Bearer ${creator.token}`)
+      .send({ amount: 50, currency: 'USD', method: 'bank_iban', destinationLabel: 'SA** 1234' });
+    expect(badPayout.status).toBe(400);
+    expect(badPayout.body.error.code).toBe('INSUFFICIENT_BALANCE');
+
+    // Valid payout request ($15) reduces availableBalance to $7.49
+    const goodPayout = await request(app)
+      .post('/api/v1/commerce/creator/payouts')
+      .set('Authorization', `Bearer ${creator.token}`)
+      .send({ amount: 15, currency: 'USD', method: 'bank_iban', destinationLabel: 'SA** 1234' });
+    expect(goodPayout.status).toBe(201);
+
+    // Admin marks payout paid & writes AuditLog
+    const adminPayRes = await request(app)
+      .patch(`/api/v1/admin/payouts/${goodPayout.body.data._id}`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ action: 'mark_paid', reviewNotes: 'Wire sent' });
+    expect(adminPayRes.status).toBe(200);
+    expect(adminPayRes.body.data.status).toBe('paid');
+    const audit = await AuditLog.findOne({ action: 'admin.payout_mark_paid' });
+    expect(audit).toBeTruthy();
+
+    const dashAfter = await request(app)
+      .get('/api/v1/commerce/creator/dashboard')
+      .set('Authorization', `Bearer ${creator.token}`);
+    expect(dashAfter.body.data.earnings.totalPaidOut).toBe(15);
+    expect(dashAfter.body.data.earnings.availableBalance).toBe(7.49);
+
+    // Signed Stripe webhook: reject forged signature (401)
+    const eventPayload = JSON.stringify({
+      id: 'evt_test_p10',
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          id: 'cs_test_p10_unique',
+          amount_total: 1000,
+          currency: 'usd',
+          metadata: {
+            userId: fan.user.id,
+            recipientId: creator.user.id,
+            kind: 'creator_tip',
+            message: 'Stripe webhook tip',
+          },
+        },
+      },
+    });
+    const forgedRes = await request(app)
+      .post('/api/v1/commerce/webhooks/payments')
+      .set('Content-Type', 'application/json')
+      .set('stripe-signature', 't=12345,v1=deadbeef')
+      .send(eventPayload);
+    expect(forgedRes.status).toBe(401);
+
+    // Valid signed webhook settles once and ignores duplicate replay idempotently
+    const sig = signStripePayload(eventPayload, env.payments.webhookSecret);
+    const wh1 = await request(app)
+      .post('/api/v1/commerce/webhooks/payments')
+      .set('Content-Type', 'application/json')
+      .set('stripe-signature', sig)
+      .send(eventPayload);
+    expect(wh1.status).toBe(200);
+    expect(wh1.body.settled).toBe(true);
+
+    const wh2 = await request(app)
+      .post('/api/v1/commerce/webhooks/payments')
+      .set('Content-Type', 'application/json')
+      .set('stripe-signature', sig)
+      .send(eventPayload);
+    expect(wh2.status).toBe(200);
+    expect(wh2.body.duplicate).toBe(true);
+
+    const count = await Transaction.countDocuments({ providerReference: 'cs_test_p10_unique' });
+    expect(count).toBe(1);
+    expect(await PayoutRequest.countDocuments({ creator: creator.user.id })).toBe(1);
   });
 });

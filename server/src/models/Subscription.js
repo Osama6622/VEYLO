@@ -13,6 +13,9 @@ const subscriptionSchema = new mongoose.Schema(
     priceMonthly: { type: Number, default: 0 },
     currency: { type: String, default: 'USD' },
     provider: { type: String, default: 'mock' },
+    providerCustomerId: { type: String, default: '' },
+    providerSubscriptionId: { type: String, default: '' },
+    cancelAtPeriodEnd: { type: Boolean, default: false },
     currentPeriodEnd: {
       type: Date,
       default: () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),

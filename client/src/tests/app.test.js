@@ -4,6 +4,8 @@ import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
 import MediaDropzone from '@/components/common/MediaDropzone.vue';
 import ImageCropperModal from '@/components/common/ImageCropperModal.vue';
 import InviteFriendsCard from '@/components/common/InviteFriendsCard.vue';
+import TipCreatorModal from '@/components/commerce/TipCreatorModal.vue';
+import CreatorDashboardView from '@/views/commerce/CreatorDashboardView.vue';
 import RegisterView from '@/views/auth/RegisterView.vue';
 import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
 import ReputationBadge from '@/components/common/ReputationBadge.vue';
@@ -1273,5 +1275,106 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
 
     clearIceConfigCache();
     getSpy.mockRestore();
+  });
+
+  it('renders TipCreatorModal transparent 90/10 split and submits tip', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    const postSpy = vi.spyOn(api, 'post').mockResolvedValueOnce({
+      data: { data: { transaction: { _id: 'tx1' }, checkout: { mode: 'sandbox_instant' } } },
+    });
+
+    const wrapper = mount(TipCreatorModal, {
+      props: {
+        show: true,
+        creator: { _id: 'c_123', fullName: 'Osama Noshy', username: 'osama_noshy' },
+      },
+      global: { plugins: [store] },
+    });
+    await flushPromises();
+
+    expect(document.body.textContent).toContain('Support Osama Noshy');
+    expect(document.body.textContent).toContain('USD 4.50');
+    expect(document.body.textContent).toContain('USD 0.50');
+
+    const amount10 = Array.from(document.body.querySelectorAll('button')).find((b) =>
+      b.textContent.includes('USD 10')
+    );
+    amount10.click();
+    await flushPromises();
+    expect(document.body.textContent).toContain('USD 9.00');
+
+    const form = document.body.querySelector('.veylo-tip-backdrop form');
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await flushPromises();
+
+    expect(postSpy).toHaveBeenCalledWith('/commerce/creators/c_123/tip', {
+      amount: 10,
+      currency: 'USD',
+      message: '',
+    });
+    expect(wrapper.emitted('sent')).toBeTruthy();
+
+    wrapper.unmount();
+    postSpy.mockRestore();
+  });
+
+  it('renders CreatorDashboardView transparent earnings, payout form, and revenue ledger', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'c_1', fullName: 'Osama Noshy', username: 'osama_noshy', role: 'creator' },
+      accessToken: 'tok_c',
+    });
+    const getSpy = vi.spyOn(api, 'get').mockImplementation((url) => {
+      if (url === '/commerce/creator/dashboard') {
+        return Promise.resolve({
+          data: {
+            data: {
+              summary: { followers: 120, totalViews: 5000, engagementRate: 4.5, reputation: { score: 85 } },
+              earnings: {
+                totalGrossEarned: 100,
+                totalPlatformFees: 10,
+                totalNetEarned: 90,
+                totalPaidOut: 20,
+                pendingPayouts: 0,
+                availableBalance: 70,
+                tipsCount: 3,
+                platformFeeRate: 0.1,
+              },
+              recentTransactions: [
+                {
+                  _id: 'tx_1',
+                  kind: 'creator_tip',
+                  currency: 'USD',
+                  grossAmount: 20,
+                  netAmount: 18,
+                  message: 'Keep building!',
+                  payer: { fullName: 'Tariq', username: 'tariq_dev' },
+                },
+              ],
+              payoutRequests: [],
+              paymentProvider: { provider: 'stripe', mode: 'sandbox' },
+            },
+          },
+        });
+      }
+      if (url === '/commerce/subscriptions/tiers') {
+        return Promise.resolve({ data: { data: [{ id: 'free', name: 'Standard', priceMonthly: 0, features: [] }] } });
+      }
+      if (url.startsWith('/messaging/conversations')) return Promise.resolve({ data: { data: [] } });
+      return Promise.resolve({ data: { data: { items: [], unreadCount: 0 } } });
+    });
+
+    const wrapper = mount(CreatorDashboardView, { global: { plugins: [store, router] } });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Transparent Earnings & Balance');
+    expect(wrapper.text()).toContain('$70.00');
+    expect(wrapper.text()).toContain('$90.00');
+    expect(wrapper.text()).toContain('Keep building!');
+    expect(wrapper.text()).toContain('Request a Payout');
+
+    wrapper.unmount();
+    getSpy.mockRestore();
+    store.commit('auth/CLEAR_AUTH');
   });
 });

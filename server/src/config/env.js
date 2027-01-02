@@ -76,7 +76,17 @@ export const env = {
     sms: (process.env.SMS_PROVIDER || 'console').toLowerCase(),
     push: (process.env.PUSH_PROVIDER || 'console').toLowerCase(),
     ai: (process.env.AI_PROVIDER || 'local').toLowerCase(),
-    payment: process.env.PAYMENT_PROVIDER || 'mock',
+    payment: (process.env.PAYMENT_PROVIDER || 'mock').toLowerCase(),
+  },
+
+  payments: {
+    provider: (process.env.PAYMENT_PROVIDER || 'mock').toLowerCase(),
+    stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
+    stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
+    moyasarSecretKey: process.env.MOYASAR_SECRET_KEY || '',
+    tapSecretKey: process.env.TAP_SECRET_KEY || '',
+    webhookSecret: process.env.PAYMENT_WEBHOOK_SECRET || 'veylo_dev_payment_webhook_secret',
+    platformFeeRate: Number(process.env.PLATFORM_FEE_RATE || 0.10),
   },
 
   delivery: {
@@ -223,8 +233,22 @@ export function getProvidersStatus() {
       },
     },
     payments: {
-      provider: env.providers.payment,
+      provider: env.payments.provider,
       enabled: env.features.payments,
+      configured: Boolean(
+        (env.payments.provider === 'stripe' && env.payments.stripeSecretKey) ||
+          (env.payments.provider === 'moyasar' && env.payments.moyasarSecretKey) ||
+          (env.payments.provider === 'tap' && env.payments.tapSecretKey)
+      ),
+      mode:
+        env.features.payments &&
+        ((env.payments.provider === 'stripe' && env.payments.stripeSecretKey) ||
+          (env.payments.provider === 'moyasar' && env.payments.moyasarSecretKey) ||
+          (env.payments.provider === 'tap' && env.payments.tapSecretKey))
+          ? 'live'
+          : 'sandbox',
+      platformFeeRate: env.payments.platformFeeRate,
+      supportedCurrencies: ['USD', 'SAR', 'AED', 'EGP', 'EUR', 'GBP'],
     },
     webrtc: {
       mode:

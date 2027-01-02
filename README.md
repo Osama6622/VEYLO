@@ -107,7 +107,7 @@ npm run test:e2e      # Playwright Chromium E2E, desktop/mobile iPhone SE RTL & 
 
 ## Roadmap Status
 
-- **Completed (Phases 1–9 + User-Growth Sprint)**:
+- **Completed (Phases 1–10 + User-Growth Sprint)**:
   - Phase 1: Persistent MongoDB 7, Redis 7, BullMQ v5 & graceful shutdown
   - Phase 2: Full Messaging, WebCrypto E2EE & WebRTC Voice/Video Calls
   - Phase 3: Inline Post Edit/History, 5-Reaction Picker, Nested Comments & Media Dropzones
@@ -118,8 +118,7 @@ npm run test:e2e      # Playwright Chromium E2E, desktop/mobile iPhone SE RTL & 
   - Phase 8: Automated Browser E2E, RTL & Accessibility QA (`Playwright` + `@axe-core/playwright`)
   - User-Growth Sprint: Installable Mobile PWA, Pull-to-Refresh, Multi-Photo Cropped Carousels, Native Share, Verified Invite Links (`/join/:username`) & OpenGraph Share Cards (`/share/*`)
   - Phase 9: Horizontal Scaling (`@socket.io/redis-adapter`, Redis distributed rate limiting, `/health/live` & `/health/ready` probes), RFC 5766 Coturn WebRTC TURN/STUN, hardened Nginx, `docker-compose.prod.yml` & backup/restore scripts
-- **Upcoming (Phase 10)**:
-  - Phase 10: Live Monetization (`Stripe` / MENA gateway) & Creator Payouts
+  - Phase 10: Live Monetization (`Stripe` / `Moyasar` / `Tap` adapters + signed idempotent webhooks), Creator Tips (90/10 split), Fan Subscriptions, Payout Requests & Admin Payouts Queue
 
 ---
 

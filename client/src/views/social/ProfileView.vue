@@ -27,6 +27,21 @@
               <button class="btn btn-sm veylo-btn-primary" @click="toggleFollow">
                 {{ isFollowing ? t('common.following') : followPending ? t('common.requested') : t('common.follow') }}
               </button>
+              <button
+                v-if="profile.accountType === 'creator' || profile.role === 'creator'"
+                type="button"
+                class="btn btn-sm btn-outline-primary rounded-pill px-3"
+                @click="subscribeToCreator"
+              >
+                <i class="bi bi-star-fill me-1"></i>{{ t('commerce.subscribeCreatorBtn') }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm veylo-btn-ghost d-inline-flex align-items-center gap-1"
+                @click="showTipModal = true"
+              >
+                <i class="bi bi-cash-coin text-success"></i>{{ t('commerce.tipBtn') }}
+              </button>
               <button class="btn btn-sm veylo-btn-ghost" @click="startMessage">{{ t('profile.message') }}</button>
               <button class="btn btn-sm veylo-btn-ghost text-danger" @click="blockUser">{{ t('common.block') }}</button>
             </template>
@@ -108,6 +123,12 @@
       </div>
       <PostCard v-for="p in posts" :key="p._id" :post="p" />
     </div>
+
+    <TipCreatorModal
+      :show="showTipModal"
+      :creator="profile"
+      @close="showTipModal = false"
+    />
   </AppShell>
 </template>
 
@@ -120,6 +141,7 @@ import AppShell from '@/components/layout/AppShell.vue';
 import PostCard from '@/components/posts/PostCard.vue';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
 import ReputationBadge from '@/components/common/ReputationBadge.vue';
+import TipCreatorModal from '@/components/commerce/TipCreatorModal.vue';
 import { useI18n } from '@/composables/useI18n';
 import { useShare } from '@/composables/useShare';
 
@@ -136,6 +158,7 @@ const followPending = ref(false);
 const posts = ref([]);
 const activeTab = ref('posts');
 const userList = ref([]);
+const showTipModal = ref(false);
 
 const listMode = computed(() => route.meta.listMode || null);
 const isOwnProfile = computed(() => store.state.auth.user?.username === profile.value?.username);
@@ -193,6 +216,29 @@ function shareProfile() {
     text: profile.value.bio || t('tagline'),
     url: `${origin}/share/profile/${profile.value.username}`,
   });
+}
+
+async function subscribeToCreator() {
+  if (!profile.value?._id) return;
+  try {
+    const { data } = await api.post('/commerce/subscriptions/subscribe', {
+      creatorId: profile.value._id,
+    });
+    const checkoutUrl = data?.data?.checkout?.checkoutUrl;
+    if (checkoutUrl && typeof window !== 'undefined') {
+      window.location.href = checkoutUrl;
+      return;
+    }
+    store.dispatch('ui/notify', {
+      message: t('commerce.creatorSubscribedToast', { name: profile.value.fullName }),
+      variant: 'success',
+    });
+  } catch (err) {
+    store.dispatch('ui/notify', {
+      message: err.response?.data?.error?.message || t('commerce.tipFailedToast'),
+      variant: 'danger',
+    });
+  }
 }
 
 watch(() => [route.params.username, route.meta.listMode], loadProfile);
