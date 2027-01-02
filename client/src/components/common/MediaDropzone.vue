@@ -280,6 +280,6 @@ onUnmounted(revokePreview);
   background: rgba(79, 70, 229, 0.08);
 }
 .veylo-dropzone-preview-frame {
-  background: rgba(15, 23, 42, 0.06);
+  background: var(--veylo-surface);
 }
 </style>

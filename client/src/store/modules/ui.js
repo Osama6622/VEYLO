@@ -9,9 +9,11 @@ export default {
   }),
   mutations: {
     SET_THEME(state, theme) {
-      state.theme = theme;
-      localStorage.setItem('veylo_theme', theme);
-      document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
+      const normalized = theme === 'dark' ? 'dark' : 'light';
+      state.theme = normalized;
+      localStorage.setItem('veylo_theme', normalized);
+      document.documentElement.setAttribute('data-theme', normalized);
+      document.documentElement.setAttribute('data-bs-theme', normalized);
     },
     SET_LANGUAGE(state, lang) {
       state.language = lang;

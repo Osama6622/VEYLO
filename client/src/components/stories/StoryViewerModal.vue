@@ -142,7 +142,7 @@
               <input
                 v-model="replyText"
                 type="text"
-                class="form-control form-control-sm rounded-pill bg-dark bg-opacity-50 text-white border-light border-opacity-25"
+                class="form-control form-control-sm rounded-pill veylo-story-reply-input"
                 :placeholder="t('stories.replyPlaceholder')"
                 @focus="isTyping = true"
                 @blur="isTyping = false"
@@ -438,5 +438,13 @@ onUnmounted(() => {
 .veylo-story-arrow {
   width: 44px;
   height: 44px;
+}
+.veylo-story-reply-input {
+  background-color: rgba(15, 23, 42, 0.58) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+.veylo-story-reply-input::placeholder {
+  color: rgba(255, 255, 255, 0.72) !important;
 }
 </style>

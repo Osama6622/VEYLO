@@ -159,7 +159,7 @@
           <tr v-for="r in reports" :key="r._id">
             <td>{{ r.targetType }} ({{ r.targetId }})</td>
             <td>{{ r.reason }} — <span class="small veylo-text-muted">{{ r.details }}</span></td>
-            <td><span class="badge bg-warning-subtle text-warning">{{ r.status }}</span></td>
+            <td><span class="badge bg-warning-subtle text-warning-emphasis">{{ r.status }}</span></td>
             <td class="d-flex gap-1">
               <button class="btn btn-sm btn-danger" @click="resolveReport(r._id, 'remove_content')">{{ t('admin.removeContent') }}</button>
               <button class="btn btn-sm btn-secondary" @click="resolveReport(r._id, 'dismiss')">{{ t('common.dismiss') }}</button>

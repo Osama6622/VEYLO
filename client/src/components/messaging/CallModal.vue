@@ -65,7 +65,7 @@
         <div v-else class="py-5">
           <audio ref="remoteAudioRef" autoplay></audio>
           <div class="mx-auto mb-3 p-2 rounded-circle d-inline-block" style="background: var(--veylo-gradient)">
-            <img :src="peerAvatar" class="rounded-circle bg-white" style="width: 96px; height: 96px; object-fit: cover" :alt="callState.peerUser?.fullName || ''" />
+            <img :src="peerAvatar" class="rounded-circle" style="width: 96px; height: 96px; object-fit: cover; background: var(--veylo-surface-2)" :alt="callState.peerUser?.fullName || ''" />
           </div>
           <div class="fs-5 fw-bold">{{ callState.peerUser?.fullName }}</div>
           <div class="small veylo-text-muted mt-1">{{ formattedDuration }}</div>

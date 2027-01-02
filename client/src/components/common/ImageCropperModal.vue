@@ -12,7 +12,7 @@
         <!-- Header -->
         <div class="veylo-cropper-header d-flex align-items-center justify-content-between px-3 py-2">
           <div class="d-flex align-items-center gap-2 min-w-0">
-            <i class="bi bi-crop text-primary"></i>
+            <i class="bi bi-crop" style="color: #818cf8"></i>
             <h6 class="mb-0 fw-bold text-truncate">{{ t('cropper.title') }}</h6>
           </div>
           <button
@@ -88,7 +88,7 @@
             <span v-if="hasImageMeta" class="badge bg-dark border border-secondary text-light fw-normal">
               {{ natW }} × {{ natH }}
             </span>
-            <span v-if="hasImageMeta" class="badge bg-primary-subtle text-primary fw-normal">
+            <span v-if="hasImageMeta" class="badge fw-normal" style="background: rgba(99, 102, 241, 0.22); color: #a5b4fc">
               {{ t('cropper.outputSize', { width: outputDimensions.w, height: outputDimensions.h }) }}
             </span>
           </div>

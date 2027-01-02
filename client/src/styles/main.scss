@@ -31,6 +31,7 @@ h1, h2, h3, h4, h5, .veylo-display {
 
 .veylo-card {
   background: var(--veylo-surface);
+  color: var(--veylo-text);
   border: 1px solid var(--veylo-border);
   border-radius: var(--veylo-radius-md);
   box-shadow: var(--veylo-shadow);
@@ -65,7 +66,7 @@ h1, h2, h3, h4, h5, .veylo-display {
 }
 .veylo-btn-ghost:hover {
   border-color: var(--veylo-primary);
-  color: var(--veylo-primary);
+  color: var(--veylo-primary-text);
 }
 
 .veylo-input,
@@ -77,58 +78,286 @@ h1, h2, h3, h4, h5, .veylo-display {
   border-radius: var(--veylo-radius-sm);
 }
 
+.veylo-input::placeholder,
+.form-control::placeholder {
+  color: var(--veylo-placeholder) !important;
+  opacity: 1 !important;
+}
+
 .form-control:focus,
 .form-select:focus {
   border-color: var(--veylo-primary) !important;
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18) !important;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.22) !important;
 }
 
-.veylo-text-muted {
+.input-group-text {
+  background-color: var(--veylo-surface-2);
+  color: var(--veylo-text-muted);
+  border-color: var(--veylo-border);
+}
+
+.form-check-input {
+  background-color: var(--veylo-surface-2);
+  border-color: var(--veylo-border);
+}
+
+[data-theme='dark'] .form-check-input,
+[data-bs-theme='dark'] .form-check-input {
+  border-color: #475569;
+}
+
+.form-check-input:checked {
+  background-color: var(--veylo-primary-solid);
+  border-color: var(--veylo-primary-solid);
+}
+
+.veylo-text-muted,
+.text-muted {
   color: var(--veylo-text-muted) !important;
 }
 
-/* WCAG 2.1 AA contrast alignment for Bootstrap utility classes */
-:root .text-primary,
-[data-theme='light'] .text-primary {
-  color: #4338ca !important;
+/* WCAG 2.1 AA contrast alignment for Bootstrap 5.3 utility classes */
+:root,
+[data-theme='light'],
+[data-bs-theme='light'] {
+  .text-primary {
+    color: #4338ca !important;
+  }
+  .text-secondary {
+    color: #475569 !important;
+  }
+  .text-success {
+    color: #146c43 !important;
+  }
+  .text-warning {
+    color: #92400e !important;
+  }
+  .text-warning-emphasis {
+    color: #78350f !important;
+  }
+  .text-danger {
+    color: #b91c1c !important;
+  }
+  .text-info {
+    color: #0369a1 !important;
+  }
+  .text-info-emphasis {
+    color: #075985 !important;
+  }
+  .bg-primary-subtle {
+    background-color: #e0e7ff !important;
+  }
+  .bg-secondary-subtle {
+    background-color: #e2e8f0 !important;
+  }
+  .bg-secondary-subtle.text-secondary {
+    color: #334155 !important;
+  }
+  .bg-success-subtle {
+    background-color: #d1fae5 !important;
+  }
+  .bg-warning-subtle {
+    background-color: #fef3c7 !important;
+  }
+  .bg-danger-subtle {
+    background-color: #fee2e2 !important;
+  }
+  .bg-info-subtle {
+    background-color: #e0f2fe !important;
+  }
+  .btn-outline-primary {
+    --bs-btn-color: #4338ca;
+    --bs-btn-border-color: #4338ca;
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: #4338ca;
+    --bs-btn-hover-border-color: #4338ca;
+  }
+  .btn-outline-success {
+    --bs-btn-color: #146c43;
+    --bs-btn-border-color: #146c43;
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: #146c43;
+    --bs-btn-hover-border-color: #146c43;
+  }
+  .btn-outline-warning {
+    --bs-btn-color: #78350f;
+    --bs-btn-border-color: #b45309;
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: #92400e;
+    --bs-btn-hover-border-color: #92400e;
+  }
+  .btn-outline-danger {
+    --bs-btn-color: #b91c1c;
+    --bs-btn-border-color: #b91c1c;
+    --bs-btn-hover-color: #ffffff;
+    --bs-btn-hover-bg: #b91c1c;
+    --bs-btn-hover-border-color: #b91c1c;
+  }
+  code {
+    color: #9d174d;
+  }
 }
-:root .bg-primary-subtle,
-[data-theme='light'] .bg-primary-subtle {
-  background-color: #e0e7ff !important;
+
+[data-theme='dark'],
+[data-bs-theme='dark'] {
+  .text-primary {
+    color: #a5b4fc !important;
+  }
+  .text-secondary {
+    color: #cbd5e1 !important;
+  }
+  .text-success {
+    color: #6ee7b7 !important;
+  }
+  .text-warning {
+    color: #fcd34d !important;
+  }
+  .text-warning-emphasis {
+    color: #fde68a !important;
+  }
+  .text-danger {
+    color: #fca5a5 !important;
+  }
+  .text-info {
+    color: #7dd3fc !important;
+  }
+  .text-info-emphasis {
+    color: #bae6fd !important;
+  }
+  .bg-primary-subtle {
+    background-color: rgba(99, 102, 241, 0.22) !important;
+  }
+  .bg-secondary-subtle {
+    background-color: #263042 !important;
+  }
+  .bg-secondary-subtle.text-secondary {
+    color: #e2e8f0 !important;
+  }
+  .bg-success-subtle {
+    background-color: #0f2e24 !important;
+  }
+  .bg-warning-subtle {
+    background-color: #33270a !important;
+  }
+  .bg-danger-subtle {
+    background-color: #3b171b !important;
+  }
+  .bg-info-subtle {
+    background-color: #102a3a !important;
+  }
+  .btn-outline-primary {
+    --bs-btn-color: #a5b4fc;
+    --bs-btn-border-color: #818cf8;
+    --bs-btn-hover-color: #0b0e14;
+    --bs-btn-hover-bg: #a5b4fc;
+    --bs-btn-hover-border-color: #a5b4fc;
+  }
+  .btn-outline-success {
+    --bs-btn-color: #6ee7b7;
+    --bs-btn-border-color: #34d399;
+    --bs-btn-hover-color: #0b0e14;
+    --bs-btn-hover-bg: #6ee7b7;
+    --bs-btn-hover-border-color: #6ee7b7;
+  }
+  .btn-outline-warning {
+    --bs-btn-color: #fcd34d;
+    --bs-btn-border-color: #fbbf24;
+    --bs-btn-hover-color: #0b0e14;
+    --bs-btn-hover-bg: #fcd34d;
+    --bs-btn-hover-border-color: #fcd34d;
+  }
+  .btn-outline-danger {
+    --bs-btn-color: #fca5a5;
+    --bs-btn-border-color: #f87171;
+    --bs-btn-hover-color: #0b0e14;
+    --bs-btn-hover-bg: #fca5a5;
+    --bs-btn-hover-border-color: #fca5a5;
+  }
+  .alert-primary {
+    --bs-alert-bg: #1e1f4b;
+    --bs-alert-color: #c7d2fe;
+    --bs-alert-border-color: #4338ca;
+    --bs-alert-link-color: #e0e7ff;
+  }
+  .alert-secondary {
+    --bs-alert-bg: #263042;
+    --bs-alert-color: #e2e8f0;
+    --bs-alert-border-color: #3b475e;
+    --bs-alert-link-color: #f8fafc;
+  }
+  .alert-success {
+    --bs-alert-bg: #0f2e24;
+    --bs-alert-color: #a7f3d0;
+    --bs-alert-border-color: #1e5c45;
+    --bs-alert-link-color: #d1fae5;
+  }
+  .alert-warning {
+    --bs-alert-bg: #33270a;
+    --bs-alert-color: #fde68a;
+    --bs-alert-border-color: #78550f;
+    --bs-alert-link-color: #fef3c7;
+  }
+  .alert-danger {
+    --bs-alert-bg: #3b171b;
+    --bs-alert-color: #fecaca;
+    --bs-alert-border-color: #7f2930;
+    --bs-alert-link-color: #fee2e2;
+  }
+  .alert-info {
+    --bs-alert-bg: #102a3a;
+    --bs-alert-color: #bae6fd;
+    --bs-alert-border-color: #1e5673;
+    --bs-alert-link-color: #e0f2fe;
+  }
+  .btn-close {
+    filter: var(--bs-btn-close-white-filter, invert(1) grayscale(100%) brightness(200%));
+    opacity: 0.8;
+  }
+  .btn-close:hover {
+    opacity: 1;
+  }
+  code {
+    color: #f9a8d4;
+  }
 }
-:root .text-success,
-[data-theme='light'] .text-success {
-  color: #146c43 !important;
+
+.alert-primary {
+  --bs-alert-bg: #e0e7ff;
+  --bs-alert-color: #312e81;
+  --bs-alert-border-color: #a5b4fc;
+  --bs-alert-link-color: #1e1b4b;
 }
-:root .text-secondary,
-[data-theme='light'] .text-secondary {
-  color: #475569 !important;
+.alert-info {
+  --bs-alert-bg: #e0f2fe;
+  --bs-alert-color: #075985;
+  --bs-alert-border-color: #7dd3fc;
+  --bs-alert-link-color: #0c4a6e;
 }
-:root code,
-[data-theme='light'] code {
-  color: #9d174d;
+.alert-success {
+  --bs-alert-bg: #d1fae5;
+  --bs-alert-color: #0f5132;
+  --bs-alert-border-color: #6ee7b7;
+  --bs-alert-link-color: #052e16;
 }
-[data-theme='dark'] .text-primary {
-  color: #a5b4fc !important;
+.alert-warning {
+  --bs-alert-bg: #fef3c7;
+  --bs-alert-color: #78350f;
+  --bs-alert-border-color: #fcd34d;
+  --bs-alert-link-color: #451a03;
 }
-[data-theme='dark'] .bg-primary-subtle {
-  background-color: rgba(99, 102, 241, 0.22) !important;
+.alert-danger {
+  --bs-alert-bg: #fee2e2;
+  --bs-alert-color: #991b1b;
+  --bs-alert-border-color: #fca5a5;
+  --bs-alert-link-color: #7f1d1d;
 }
-[data-theme='dark'] .text-success {
-  color: #6ee7b7 !important;
-}
-[data-theme='dark'] .text-secondary {
-  color: #cbd5e1 !important;
-}
-[data-theme='dark'] code {
-  color: #f9a8d4;
-}
+
 .veylo-context-box a {
-  color: #4338ca;
+  color: var(--veylo-link);
   font-weight: 500;
 }
-[data-theme='dark'] .veylo-context-box a {
-  color: #a5b4fc;
+.veylo-context-box a:hover {
+  color: var(--veylo-link-hover);
 }
 
 .veylo-gradient-text {
@@ -145,8 +374,8 @@ h1, h2, h3, h4, h5, .veylo-display {
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 600;
-  background: rgba(79, 70, 229, 0.12);
-  color: var(--veylo-primary);
+  background: var(--veylo-badge-human-bg);
+  color: var(--veylo-badge-human-color);
 }
 
 .veylo-pill-nav {
@@ -176,8 +405,8 @@ h1, h2, h3, h4, h5, .veylo-display {
 
 .veylo-pill.active,
 .veylo-pill:hover {
-  background: var(--veylo-primary);
-  border-color: var(--veylo-primary);
+  background: var(--veylo-primary-solid);
+  border-color: var(--veylo-primary-solid);
   color: #ffffff;
 }
 
@@ -212,12 +441,28 @@ h1, h2, h3, h4, h5, .veylo-display {
   border-radius: var(--veylo-radius-sm);
   padding: 0.75rem 1rem;
   font-size: 0.875rem;
+  color: var(--veylo-text);
+}
+
+.list-group-item {
+  --bs-list-group-bg: var(--veylo-surface);
+  --bs-list-group-color: var(--veylo-text);
+  --bs-list-group-border-color: var(--veylo-border);
+  --bs-list-group-action-color: var(--veylo-text);
+  --bs-list-group-action-hover-color: var(--veylo-text);
+  --bs-list-group-action-hover-bg: var(--veylo-surface-2);
+  --bs-list-group-action-active-color: var(--veylo-text);
+  --bs-list-group-action-active-bg: var(--veylo-surface-2);
 }
 
 .table {
   --bs-table-bg: transparent;
   --bs-table-color: var(--veylo-text);
   --bs-table-border-color: var(--veylo-border);
+  --bs-table-hover-bg: var(--veylo-surface-2);
+  --bs-table-hover-color: var(--veylo-text);
+  --bs-table-striped-bg: var(--veylo-surface-2);
+  --bs-table-striped-color: var(--veylo-text);
 }
 
 /* RTL adjustments for Bootstrap 5 LTR directional utilities */

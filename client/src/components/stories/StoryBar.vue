@@ -22,7 +22,8 @@
         <div class="p-1 rounded-circle mx-auto mb-1" style="width: 58px; height: 58px; background: var(--veylo-gradient)">
           <img
             :src="s.author?.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${s.author?.username}`"
-            class="rounded-circle w-100 h-100 object-fit-cover bg-white"
+            class="rounded-circle w-100 h-100 object-fit-cover"
+            style="background: var(--veylo-surface-2)"
             :alt="s.author?.fullName"
           />
         </div>

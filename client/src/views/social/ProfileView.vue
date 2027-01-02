@@ -17,8 +17,8 @@
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-3" style="margin-top: -64px">
           <img
             :src="profile.avatarUrl || `https://api.dicebear.com/9.x/avataaars/svg?seed=${profile.username}`"
-            class="rounded-circle border border-4 bg-white"
-            style="width: 108px; height: 108px; object-fit: cover; border-color: var(--veylo-surface) !important"
+            class="rounded-circle border border-4"
+            style="width: 108px; height: 108px; object-fit: cover; background: var(--veylo-surface-2); border-color: var(--veylo-surface) !important"
             :alt="profile.fullName"
           />
           <div class="d-flex flex-wrap gap-2">

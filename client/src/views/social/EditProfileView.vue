@@ -27,8 +27,8 @@
         <div class="d-flex flex-wrap align-items-end gap-3 mb-4" style="margin-top: -58px">
           <img
             :src="avatarSrc"
-            class="rounded-circle border border-4 bg-white"
-            style="width: 96px; height: 96px; object-fit: cover; border-color: var(--veylo-surface) !important"
+            class="rounded-circle border border-4"
+            style="width: 96px; height: 96px; object-fit: cover; background: var(--veylo-surface-2); border-color: var(--veylo-surface) !important"
             :alt="form.fullName"
           />
           <div class="pb-1">

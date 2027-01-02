@@ -114,7 +114,7 @@
                     </span>
                     <span
                       v-else-if="activeConvo.isEncrypted && activeConvo.type === 'direct'"
-                      class="badge bg-warning-subtle text-warning rounded-pill"
+                      class="badge bg-warning-subtle text-warning-emphasis rounded-pill"
                       style="font-size: 0.68rem"
                     >
                       <i class="bi bi-shield-exclamation"></i> {{ t('messaging.e2eeStandbyBadge') }}
@@ -186,7 +186,11 @@
                   <div
                     v-if="m.replyTo"
                     class="small rounded px-2 py-1 mb-2"
-                    style="background: rgba(0, 0, 0, 0.14); border-inline-start: 3px solid rgba(255,255,255,0.65)"
+                    :style="
+                      isMine(m)
+                        ? 'background: rgba(0, 0, 0, 0.18); border-inline-start: 3px solid rgba(255, 255, 255, 0.65)'
+                        : 'background: var(--veylo-surface); border-inline-start: 3px solid var(--veylo-primary)'
+                    "
                   >
                     <div class="fw-semibold" style="font-size: 0.72rem">{{ m.replyTo.sender?.fullName }}</div>
                     <div class="text-truncate" style="max-width: 240px">
@@ -230,7 +234,14 @@
                   <div v-if="renderMessageBody(m)" style="white-space: pre-wrap">{{ renderMessageBody(m) }}</div>
 
                   <!-- Translated text -->
-                  <div v-if="translatedMap[m._id]" class="small mt-1 pt-1 border-top" style="border-color: rgba(255,255,255,0.2) !important; opacity: 0.9">
+                  <div
+                    v-if="translatedMap[m._id]"
+                    class="small mt-1 pt-1 border-top"
+                    :style="{
+                      borderColor: isMine(m) ? 'rgba(255, 255, 255, 0.28)' : 'var(--veylo-border)',
+                      opacity: 0.9,
+                    }"
+                  >
                     <i class="bi bi-translate me-1"></i>{{ translatedMap[m._id] }}
                   </div>
 
@@ -244,7 +255,7 @@
                     <span>{{ formatTime(m.createdAt) }}</span>
                     <i
                       v-if="isMine(m) && isReadByOther(m)"
-                      class="bi bi-check2-all text-info"
+                      class="bi bi-check2-all text-white"
                       :title="t('messaging.readStatus')"
                     ></i>
                     <i
@@ -343,7 +354,7 @@
                 {{ t('messaging.replyingTo', { name: replyTarget.sender?.fullName || '' }) }}:
                 <span class="veylo-text-muted">{{ replyTarget.isEncrypted ? t('messaging.encryptedMsg') : replyTarget.content }}</span>
               </span>
-              <button type="button" class="btn btn-sm p-0 border-0 bg-transparent" @click="cancelComposeMode">
+              <button type="button" class="btn btn-sm p-0 border-0 bg-transparent" style="color: var(--veylo-text-muted)" :aria-label="t('common.cancel')" @click="cancelComposeMode">
                 <i class="bi bi-x-lg"></i>
               </button>
             </div>

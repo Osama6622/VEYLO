@@ -489,6 +489,11 @@ onUnmounted(() => {
   color: var(--veylo-primary);
   font-weight: 600;
 }
+[data-theme='dark'] .nav-link-veylo:hover,
+[data-theme='dark'] .nav-link-veylo.router-link-active {
+  background: rgba(99, 102, 241, 0.22);
+  color: #a5b4fc;
+}
 .veylo-instant-item:hover {
   background: var(--veylo-surface-2);
 }
@@ -533,6 +538,9 @@ onUnmounted(() => {
 .veylo-mobile-tab.router-link-active {
   color: var(--veylo-primary);
   font-weight: 600;
+}
+[data-theme='dark'] .veylo-mobile-tab.router-link-active {
+  color: #a5b4fc;
 }
 .veylo-toast-pos {
   bottom: 0;

@@ -39,6 +39,9 @@ const segments = computed(() => parseRichTextSegments(props.text));
   text-decoration: none;
   font-weight: 500;
 }
+[data-theme='dark'] .veylo-rich-link {
+  color: #a5b4fc;
+}
 .veylo-rich-link:hover {
   text-decoration: underline;
 }
