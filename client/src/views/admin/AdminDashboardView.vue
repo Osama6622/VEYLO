@@ -31,7 +31,7 @@
         </div>
       </div>
       <div v-if="overview?.health" class="veylo-card p-3 small mb-3">
-        <strong>{{ t('admin.serviceHealth') }}</strong> DB = <code>{{ overview.health.database.status }}</code> · Redis = <code>{{ overview.health.redis.status }}</code> · Uptime = <code>{{ overview.health.uptimeSeconds }}s</code>
+        <strong>{{ t('admin.serviceHealth') }}</strong> DB = <code>{{ overview.health.database.status }}</code> · Redis = <code>{{ overview.health.redis.status }}</code> · Socket.IO = <code>{{ overview.health.redis.socketAdapter || 'memory' }}</code> · Uptime = <code>{{ overview.health.uptimeSeconds }}s</code>
       </div>
 
       <div v-if="overview?.providers" class="veylo-card p-3">
@@ -74,6 +74,14 @@
               <span>{{ t('admin.providerPayments') }} ({{ overview.providers.payments.provider }})</span>
               <span class="badge rounded-pill" :class="overview.providers.payments.enabled ? 'bg-success' : 'bg-secondary-subtle text-secondary'">
                 {{ overview.providers.payments.enabled ? t('admin.modeLive') : t('admin.modeSandbox') }}
+              </span>
+            </div>
+          </div>
+          <div v-if="overview.providers.webrtc" class="col-12 col-md-6 col-xl-4">
+            <div class="p-2 px-3 rounded-3 d-flex justify-content-between align-items-center" style="background: var(--veylo-surface-2)">
+              <span>{{ t('admin.providerWebrtc') }}</span>
+              <span class="badge rounded-pill" :class="overview.providers.webrtc.turnConfigured ? 'bg-success' : 'bg-warning-subtle text-warning-emphasis'">
+                {{ overview.providers.webrtc.turnConfigured ? t('admin.turnEnabled') : t('admin.stunOnly') }}
               </span>
             </div>
           </div>

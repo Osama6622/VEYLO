@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -6,11 +7,21 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+function parseCsvList(raw, fallback = []) {
+  if (!raw || typeof raw !== 'string') return fallback;
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   isProd: process.env.NODE_ENV === 'production',
   isTest: process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST),
   port: Number(process.env.PORT || 5050),
+  instanceId: process.env.INSTANCE_ID || os.hostname(),
+  strictProdSecrets: process.env.STRICT_PROD_SECRETS === 'true',
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
   apiPrefix: process.env.API_PREFIX || '/api/v1',
 
@@ -96,7 +107,44 @@ export const env = {
     marketplace: process.env.FEATURE_MARKETPLACE !== 'false',
     knowledgeRooms: process.env.FEATURE_KNOWLEDGE_ROOMS !== 'false',
   },
+
+  webrtc: {
+    stunUrls: parseCsvList(
+      process.env.STUN_URLS,
+      ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']
+    ),
+    turnUrls: parseCsvList(process.env.TURN_URLS, []),
+    turnSharedSecret: process.env.TURN_SHARED_SECRET || '',
+    turnUsername: process.env.TURN_USERNAME || '',
+    turnCredential: process.env.TURN_CREDENTIAL || '',
+    turnTtlSeconds: Number(process.env.TURN_CREDENTIAL_TTL_SECONDS || 43200),
+  },
 };
+
+/**
+ * Checks production secret hygiene so default dev secrets never silently ship live.
+ */
+export function validateProductionEnv(targetEnv = env) {
+  const warnings = [];
+  if (targetEnv.isProd) {
+    if (String(targetEnv.jwtAccessSecret).includes('veylo_dev_')) {
+      warnings.push('JWT_ACCESS_SECRET is using the default development secret');
+    }
+    if (String(targetEnv.jwtRefreshSecret).includes('veylo_dev_')) {
+      warnings.push('JWT_REFRESH_SECRET is using the default development secret');
+    }
+    if (String(targetEnv.identityHashPepper).includes('veylo_dev_')) {
+      warnings.push('IDENTITY_HASH_PEPPER is using the default development pepper');
+    }
+    if (String(targetEnv.sumsub?.webhookSecret).includes('veylo_dev_')) {
+      warnings.push('SUMSUB_WEBHOOK_SECRET is using the default development secret');
+    }
+  }
+  if (warnings.length > 0 && targetEnv.strictProdSecrets) {
+    throw new Error(`Unsafe production environment configuration:\n- ${warnings.join('\n- ')}`);
+  }
+  return { ok: warnings.length === 0, warnings };
+}
 
 /**
  * Returns non-secret third-party integration readiness metadata for /health and Admin Overview.
@@ -177,6 +225,20 @@ export function getProvidersStatus() {
     payments: {
       provider: env.providers.payment,
       enabled: env.features.payments,
+    },
+    webrtc: {
+      mode:
+        env.webrtc.turnUrls.length > 0 &&
+        (env.webrtc.turnSharedSecret || (env.webrtc.turnUsername && env.webrtc.turnCredential))
+          ? 'turn+stun'
+          : 'stun-only',
+      turnConfigured: Boolean(
+        env.webrtc.turnUrls.length > 0 &&
+          (env.webrtc.turnSharedSecret || (env.webrtc.turnUsername && env.webrtc.turnCredential))
+      ),
+      ephemeralAuth: Boolean(env.webrtc.turnUrls.length > 0 && env.webrtc.turnSharedSecret),
+      stunCount: env.webrtc.stunUrls.length,
+      turnCount: env.webrtc.turnUrls.length,
     },
   };
 }

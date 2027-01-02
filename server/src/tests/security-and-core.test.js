@@ -6,7 +6,9 @@ import path from 'path';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
-import { env } from '../config/env.js';
+import { env, validateProductionEnv } from '../config/env.js';
+import { createHybridRateLimitStore } from '../middleware/rateLimit.middleware.js';
+import crypto from 'crypto';
 import { createApp } from '../app.js';
 import { signWebhookPayload } from '../services/sumsub.service.js';
 import { mediaService } from '../services/media.service.js';
@@ -1069,5 +1071,110 @@ describe('VEYLO Core Security, Identity & Privacy Test Suite', () => {
     expect(shareJoin.status).toBe(200);
     expect(shareJoin.text).toContain('Join ');
     expect(shareJoin.text).toContain('inviter_p8');
+  });
+
+  it('19. Serves orchestration health probes, WebRTC ephemeral TURN credentials, distributed rate-limit store fallback, and production secret guard', async () => {
+    // 1. Liveness, readiness & scaling telemetry
+    const liveRes = await request(app).get('/health/live');
+    expect(liveRes.status).toBe(200);
+    expect(liveRes.body.status).toBe('alive');
+    expect(liveRes.body.instanceId).toBeTruthy();
+
+    const readyRes = await request(app).get('/health/ready');
+    expect(readyRes.status).toBe(200);
+    expect(readyRes.body.status).toBe('ready');
+
+    const healthRes = await request(app).get('/health');
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.body.scaling).toBeTruthy();
+    expect(healthRes.body.providers.webrtc).toBeTruthy();
+    expect(healthRes.body.providers.webrtc.mode).toBe('stun-only');
+
+    // 2. WebRTC ICE servers endpoint: STUN default -> ephemeral HMAC-SHA1 TURN -> static TURN
+    const user = await registerUser({
+      fullName: 'Call Tester',
+      username: 'call_tester_p9',
+      email: 'call_p9@test.local',
+    });
+
+    const stunRes = await request(app)
+      .get('/api/v1/messaging/ice-servers')
+      .set('Authorization', `Bearer ${user.token}`);
+    expect(stunRes.status).toBe(200);
+    expect(stunRes.body.data.turnEnabled).toBe(false);
+    expect(stunRes.body.data.iceServers[0].urls.length).toBeGreaterThan(0);
+
+    const origWebrtc = { ...env.webrtc };
+    try {
+      env.webrtc.turnUrls = ['turn:turn.veylo.app:3478?transport=udp'];
+      env.webrtc.turnSharedSecret = 'super_secret_coturn_key_never_expose';
+      env.webrtc.turnTtlSeconds = 3600;
+
+      const ephRes = await request(app)
+        .get('/api/v1/messaging/ice-servers')
+        .set('Authorization', `Bearer ${user.token}`);
+      expect(ephRes.status).toBe(200);
+      expect(ephRes.body.data.turnEnabled).toBe(true);
+      expect(ephRes.body.data.ephemeralAuth).toBe(true);
+      expect(JSON.stringify(ephRes.body)).not.toContain('super_secret_coturn_key_never_expose');
+
+      const turnEntry = ephRes.body.data.iceServers[1];
+      const expectedCred = crypto
+        .createHmac('sha1', 'super_secret_coturn_key_never_expose')
+        .update(turnEntry.username)
+        .digest('base64');
+      expect(turnEntry.credential).toBe(expectedCred);
+      expect(turnEntry.username.endsWith(`:${user.user.id}`)).toBe(true);
+
+      // Static TURN fallback
+      env.webrtc.turnSharedSecret = '';
+      env.webrtc.turnUsername = 'static_user';
+      env.webrtc.turnCredential = 'static_pass';
+      const staticRes = await request(app)
+        .get('/api/v1/messaging/ice-servers')
+        .set('Authorization', `Bearer ${user.token}`);
+      expect(staticRes.body.data.turnEnabled).toBe(true);
+      expect(staticRes.body.data.ephemeralAuth).toBe(false);
+      expect(staticRes.body.data.iceServers[1].username).toBe('static_user');
+    } finally {
+      Object.assign(env.webrtc, origWebrtc);
+    }
+
+    // 3. Hybrid rate-limit store increment/decrement/reset (memory fallback in tests)
+    const store = createHybridRateLimitStore('test:rl');
+    store.init({ windowMs: 60_000 });
+    const h1 = await store.increment('1.2.3.4');
+    const h2 = await store.increment('1.2.3.4');
+    expect(h1.totalHits).toBe(1);
+    expect(h2.totalHits).toBe(2);
+    await store.decrement('1.2.3.4');
+    const h3 = await store.increment('1.2.3.4');
+    expect(h3.totalHits).toBe(2);
+    await store.resetKey('1.2.3.4');
+    const h4 = await store.increment('1.2.3.4');
+    expect(h4.totalHits).toBe(1);
+
+    // 4. Production secret validator catches default dev secrets
+    const check = validateProductionEnv({
+      isProd: true,
+      strictProdSecrets: false,
+      jwtAccessSecret: 'veylo_dev_access_secret_default',
+      jwtRefreshSecret: 'secure_random_refresh_value',
+      identityHashPepper: 'veylo_dev_identity_pepper',
+      sumsub: { webhookSecret: 'secure_webhook_value' },
+    });
+    expect(check.ok).toBe(false);
+    expect(check.warnings.length).toBe(2);
+
+    expect(() =>
+      validateProductionEnv({
+        isProd: true,
+        strictProdSecrets: true,
+        jwtAccessSecret: 'veylo_dev_access_secret_default',
+        jwtRefreshSecret: 'secure_random_refresh_value',
+        identityHashPepper: 'secure_pepper',
+        sumsub: { webhookSecret: 'secure_webhook_value' },
+      })
+    ).toThrow(/Unsafe production environment/);
   });
 });

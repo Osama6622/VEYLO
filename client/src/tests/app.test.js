@@ -23,7 +23,7 @@ import {
   encryptDirectMessage,
   decryptDirectMessage,
 } from '@/helpers/e2ee';
-import { callState } from '@/composables/useWebRTC';
+import { callState, fetchIceConfig, clearIceConfigCache } from '@/composables/useWebRTC';
 import LandingView from '@/views/public/LandingView.vue';
 import LoginView from '@/views/auth/LoginView.vue';
 import IdentityVerificationView from '@/views/auth/IdentityVerificationView.vue';
@@ -1243,5 +1243,35 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
     wrapper.unmount();
     getSpy.mockRestore();
     registerSpy.mockRestore();
+  });
+
+  it('fetches dynamic TURN/STUN ICE config in useWebRTC and falls back cleanly on error', async () => {
+    clearIceConfigCache();
+    const getSpy = vi.spyOn(api, 'get').mockResolvedValueOnce({
+      data: {
+        data: {
+          iceServers: [
+            { urls: ['stun:stun.example.com:3478'] },
+            { urls: ['turn:turn.example.com:3478'], username: 'u:1', credential: 'c' },
+          ],
+          turnEnabled: true,
+          ttlSeconds: 3600,
+        },
+      },
+    });
+
+    const cfg = await fetchIceConfig();
+    expect(cfg.iceServers).toHaveLength(2);
+    expect(callState.turnEnabled).toBe(true);
+
+    // Falls back to default STUN when backend fails
+    clearIceConfigCache();
+    getSpy.mockRejectedValueOnce(new Error('Network down'));
+    const fallback = await fetchIceConfig();
+    expect(fallback.iceServers[0].urls[0]).toContain('stun:');
+    expect(callState.turnEnabled).toBe(false);
+
+    clearIceConfigCache();
+    getSpy.mockRestore();
   });
 });

@@ -3,7 +3,6 @@ import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
-import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { env, getProvidersStatus } from './config/env.js';
@@ -11,6 +10,11 @@ import { getDatabaseHealth } from './config/database.js';
 import { getRedisHealth } from './config/redis.js';
 import { getFeatureFlags } from './config/featureFlags.js';
 import { sanitizeRequest } from './middleware/validate.middleware.js';
+import {
+  createApiRateLimiter,
+  createAuthRateLimiter,
+  getRateLimitStoreMode,
+} from './middleware/rateLimit.middleware.js';
 import { notFoundHandler, errorHandler } from './middleware/error.middleware.js';
 
 import authRoutes from './modules/auth/auth.routes.js';
@@ -65,14 +69,12 @@ export function createApp() {
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
   if (!env.isTest) {
-    app.use(
-      rateLimit({
-        windowMs: 15 * 60 * 1000,
-        max: 1000,
-        standardHeaders: true,
-        legacyHeaders: false,
-      })
-    );
+    app.use(createApiRateLimiter());
+    const authLimiter = createAuthRateLimiter();
+    app.use(`${env.apiPrefix}/auth/login`, authLimiter);
+    app.use(`${env.apiPrefix}/auth/register`, authLimiter);
+    app.use(`${env.apiPrefix}/auth/forgot-password`, authLimiter);
+    app.use(`${env.apiPrefix}/auth/phone/request-otp`, authLimiter);
   }
 
   // Skip XSS sanitization on signed webhook payloads so HMAC stays intact
@@ -84,15 +86,36 @@ export function createApp() {
   app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
   app.use('/share', shareRoutes);
 
+  // Liveness & Readiness Orchestration Probes
+  app.get('/health/live', (_req, res) => {
+    res.json({ status: 'alive', instanceId: env.instanceId });
+  });
+
+  app.get('/health/ready', (_req, res) => {
+    const db = getDatabaseHealth();
+    const ready = db.status === 'connected';
+    res.status(ready ? 200 : 503).json({
+      status: ready ? 'ready' : 'not_ready',
+      instanceId: env.instanceId,
+      database: db,
+    });
+  });
+
   // Health & Platform Metadata
   app.get('/health', (_req, res) => {
+    const redisHealth = getRedisHealth();
     res.json({
       status: 'ok',
       service: 'veylo-api',
       version: '1.0.0',
       timestamp: new Date().toISOString(),
       database: getDatabaseHealth(),
-      redis: getRedisHealth(),
+      redis: redisHealth,
+      scaling: {
+        instanceId: env.instanceId,
+        socketAdapter: redisHealth.socketAdapter,
+        rateLimitStore: getRateLimitStoreMode(),
+      },
       features: getFeatureFlags(),
       providers: getProvidersStatus(),
     });

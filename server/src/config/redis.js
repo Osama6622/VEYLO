@@ -5,6 +5,9 @@ import { logger } from './logger.js';
 const memoryCache = new Map();
 let redisClient = null;
 let redisReady = false;
+let socketAdapterMode = 'memory';
+let adapterPubClient = null;
+let adapterSubClient = null;
 
 export async function initRedis() {
   if (env.isTest) {
@@ -47,7 +50,46 @@ export function createBullMQConnection() {
   });
 }
 
+export async function createSocketAdapterClients() {
+  if (!redisReady) return null;
+  try {
+    const pubClient = new Redis(env.redisUrl, {
+      maxRetriesPerRequest: null,
+      enableReadyCheck: true,
+      lazyConnect: true,
+    });
+    const subClient = pubClient.duplicate();
+    pubClient.on('error', () => {});
+    subClient.on('error', () => {});
+    await Promise.all([pubClient.connect(), subClient.connect()]);
+    await Promise.all([pubClient.ping(), subClient.ping()]);
+    adapterPubClient = pubClient;
+    adapterSubClient = subClient;
+    return { pubClient, subClient };
+  } catch (err) {
+    logger.warn({ err: err?.message }, 'Socket.IO Redis adapter connection failed; falling back to memory adapter');
+    return null;
+  }
+}
+
+export function setSocketAdapterMode(mode) {
+  socketAdapterMode = mode === 'redis' ? 'redis' : 'memory';
+}
+
 export async function closeRedis() {
+  for (const client of [adapterPubClient, adapterSubClient]) {
+    if (client) {
+      try {
+        await client.quit();
+      } catch {
+        client.disconnect();
+      }
+    }
+  }
+  adapterPubClient = null;
+  adapterSubClient = null;
+  socketAdapterMode = 'memory';
+
   if (redisClient) {
     try {
       await redisClient.quit();
@@ -97,6 +139,7 @@ export const cache = {
 export function getRedisHealth() {
   return {
     status: redisReady ? 'connected' : 'memory-fallback',
+    socketAdapter: socketAdapterMode,
   };
 }
 

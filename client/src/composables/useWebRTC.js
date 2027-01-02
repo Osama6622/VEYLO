@@ -1,11 +1,44 @@
 import { reactive, shallowRef } from 'vue';
+import api from '@/services/api';
 import { getSocket } from '@/services/socket';
 
-const ICE_CONFIG = {
+const DEFAULT_ICE_CONFIG = {
   iceServers: [
     { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
   ],
 };
+
+let cachedIceConfig = null;
+let cachedIceExpiresAt = 0;
+
+export function clearIceConfigCache() {
+  cachedIceConfig = null;
+  cachedIceExpiresAt = 0;
+}
+
+export async function fetchIceConfig() {
+  const now = Date.now();
+  if (cachedIceConfig && now < cachedIceExpiresAt) {
+    return cachedIceConfig;
+  }
+  try {
+    const { data } = await api.get('/messaging/ice-servers');
+    const payload = data?.data;
+    if (Array.isArray(payload?.iceServers) && payload.iceServers.length > 0) {
+      const ttlSeconds = Number(payload.ttlSeconds || 3600);
+      cachedIceConfig = {
+        iceServers: payload.iceServers,
+      };
+      cachedIceExpiresAt = now + Math.max(60, ttlSeconds - 300) * 1000;
+      callState.turnEnabled = Boolean(payload.turnEnabled);
+      return cachedIceConfig;
+    }
+  } catch {
+    // Graceful fallback to public STUN if ICE endpoint is unreachable
+  }
+  callState.turnEnabled = false;
+  return DEFAULT_ICE_CONFIG;
+}
 
 export const callState = reactive({
   status: 'idle', // 'idle' | 'calling' | 'ringing' | 'connected'
@@ -17,6 +50,7 @@ export const callState = reactive({
   isMuted: false,
   isCameraOff: false,
   durationSeconds: 0,
+  turnEnabled: false,
   error: '',
 });
 
@@ -75,8 +109,9 @@ function resetCallState() {
   callState.error = '';
 }
 
-function createPeerConnection(socket, targetUserId) {
-  const pc = new RTCPeerConnection(ICE_CONFIG);
+function createPeerConnection(socket, targetUserId, iceConfig = DEFAULT_ICE_CONFIG) {
+  let iceRestartAttempted = false;
+  const pc = new RTCPeerConnection(iceConfig);
   pc.onicecandidate = (event) => {
     if (event.candidate && socket) {
       socket.emit('call:ice-candidate', {
@@ -91,7 +126,14 @@ function createPeerConnection(socket, targetUserId) {
     }
   };
   pc.onconnectionstatechange = () => {
-    if (['failed', 'disconnected', 'closed'].includes(pc.connectionState)) {
+    if (pc.connectionState === 'connected') {
+      iceRestartAttempted = false;
+    } else if (pc.connectionState === 'disconnected' && !iceRestartAttempted) {
+      iceRestartAttempted = true;
+      if (typeof pc.restartIce === 'function') {
+        pc.restartIce();
+      }
+    } else if (['failed', 'closed'].includes(pc.connectionState)) {
       resetCallState();
     }
   };
@@ -189,9 +231,12 @@ export function useWebRTC() {
     callState.error = '';
 
     try {
-      const stream = await acquireMedia(callType);
+      const [stream, iceConfig] = await Promise.all([
+        acquireMedia(callType),
+        fetchIceConfig(),
+      ]);
       localStreamRef.value = stream;
-      peerConnection = createPeerConnection(socket, targetUserId);
+      peerConnection = createPeerConnection(socket, targetUserId, iceConfig);
       stream.getTracks().forEach((track) => peerConnection.addTrack(track, stream));
 
       const offer = await peerConnection.createOffer();
@@ -215,9 +260,12 @@ export function useWebRTC() {
     if (!socket || !callState.incomingOffer || !callState.peerUserId) return;
 
     try {
-      const stream = await acquireMedia(callState.callType);
+      const [stream, iceConfig] = await Promise.all([
+        acquireMedia(callState.callType),
+        fetchIceConfig(),
+      ]);
       localStreamRef.value = stream;
-      peerConnection = createPeerConnection(socket, callState.peerUserId);
+      peerConnection = createPeerConnection(socket, callState.peerUserId, iceConfig);
       stream.getTracks().forEach((track) => peerConnection.addTrack(track, stream));
 
       await peerConnection.setRemoteDescription(new RTCSessionDescription(callState.incomingOffer));
@@ -291,5 +339,6 @@ export function useWebRTC() {
     endCall,
     toggleMute,
     toggleCamera,
+    fetchIceConfig,
   };
 }

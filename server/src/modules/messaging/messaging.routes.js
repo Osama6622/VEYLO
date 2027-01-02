@@ -6,6 +6,7 @@ import { upload } from '../../middleware/upload.middleware.js';
 import { mediaService } from '../../services/media.service.js';
 import { isBlockedBetween } from '../users/users.routes.js';
 import { translateText } from '../../services/ai.service.js';
+import { buildIceServersConfig } from '../../services/webrtc.service.js';
 
 const router = express.Router();
 
@@ -25,6 +26,18 @@ function emitToParticipants(io, participants, event, payload) {
     io.to(`user:${pId}`).emit(event, payload);
   }
 }
+
+// GET /api/v1/messaging/ice-servers — Dynamic WebRTC STUN/TURN config with ephemeral auth
+router.get(
+  '/ice-servers',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    res.json({
+      success: true,
+      data: buildIceServersConfig(req.user._id),
+    });
+  })
+);
 
 // GET /api/v1/messaging/unread-count
 router.get(

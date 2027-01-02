@@ -1,0 +1,112 @@
+services:
+  mongodb:
+    image: mongo:7
+    container_name: veylo-mongodb-prod
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: veylo
+    volumes:
+      - veylo_mongo_prod:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: veylo-redis-prod
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    volumes:
+      - veylo_redis_prod:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Optional self-hosted WebRTC TURN/STUN relay (enable with: --profile turn)
+  coturn:
+    image: coturn/coturn:4.6-alpine
+    container_name: veylo-coturn
+    profiles: ["turn"]
+    restart: unless-stopped
+    command:
+      - -n
+      - --log-file=stdout
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SHARED_SECRET:-replace_with_random_turn_secret}
+      - --realm=${TURN_REALM:-veylo.app}
+      - --fingerprint
+      - --no-multicast-peers
+      - --no-cli
+      - --min-port=49152
+      - --max-port=49200
+    ports:
+      - "3478:3478/tcp"
+      - "3478:3478/udp"
+      - "5349:5349/tcp"
+      - "49152-49200:49152-49200/udp"
+
+  # Horizontally scaled VEYLO API + Socket.IO cluster (Redis adapter + distributed rate limiting)
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    deploy:
+      replicas: 2
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      STRICT_PROD_SECRETS: "true"
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongodb:27017/veylo}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      CLIENT_URL: ${CLIENT_URL:-https://veylo.app}
+      COOKIE_SECURE: "true"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5050/health/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # Hardened Nginx SPA + reverse proxy / WebSocket gateway
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: veylo-gateway-prod
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      server:
+        condition: service_healthy
+
+  # Automated MongoDB backup job (run on cron or: docker compose -f docker-compose.prod.yml --profile backup run --rm backup)
+  backup:
+    image: mongo:7
+    profiles: ["backup"]
+    environment:
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongodb:27017/veylo}
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - veylo_backups:/backups
+      - ./scripts:/scripts:ro
+    entrypoint: ["/bin/bash", "/scripts/backup-mongodb.sh"]
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+volumes:
+  veylo_mongo_prod:
+  veylo_redis_prod:
+  veylo_backups:

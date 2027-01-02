@@ -1,18 +1,31 @@
 import http from 'http';
 import { Server } from 'socket.io';
-import { env } from './config/env.js';
+import { createAdapter } from '@socket.io/redis-adapter';
+import { env, validateProductionEnv } from './config/env.js';
 import { logger } from './config/logger.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
-import { initRedis, closeRedis } from './config/redis.js';
+import {
+  initRedis,
+  createSocketAdapterClients,
+  setSocketAdapterMode,
+  closeRedis,
+} from './config/redis.js';
 import { initMediaQueue, closeMediaQueue } from './jobs/media.queue.js';
 import { initSockets } from './sockets/index.js';
 import { createApp } from './app.js';
 import { seedIfEmpty } from './seed/seed.js';
+import { User } from './models/index.js';
 
 let isShuttingDown = false;
 
 async function bootstrap() {
+  const envCheck = validateProductionEnv();
+  if (!envCheck.ok) {
+    logger.warn({ warnings: envCheck.warnings }, 'Production secret warnings detected');
+  }
+
   await connectDatabase();
+  await User.init();
   await initRedis();
   initMediaQueue();
 
@@ -30,11 +43,23 @@ async function bootstrap() {
     },
   });
 
+  const adapterClients = await createSocketAdapterClients();
+  if (adapterClients) {
+    io.adapter(createAdapter(adapterClients.pubClient, adapterClients.subClient));
+    setSocketAdapterMode('redis');
+    logger.info('Socket.IO Redis adapter enabled for horizontal scaling');
+  } else {
+    setSocketAdapterMode('memory');
+  }
+
   app.set('io', io);
   initSockets(io);
 
   httpServer.listen(env.port, () => {
-    logger.info({ port: env.port, api: env.apiPrefix }, 'VEYLO API server listening');
+    logger.info(
+      { port: env.port, api: env.apiPrefix, instanceId: env.instanceId },
+      'VEYLO API server listening'
+    );
   });
 
   const shutdown = async (signal) => {

@@ -107,18 +107,19 @@ npm run test:e2e      # Playwright Chromium E2E, desktop/mobile iPhone SE RTL & 
 
 ## Roadmap Status
 
-- **Completed (Phases 1–6)**:
+- **Completed (Phases 1–9 + User-Growth Sprint)**:
   - Phase 1: Persistent MongoDB 7, Redis 7, BullMQ v5 & graceful shutdown
   - Phase 2: Full Messaging, WebCrypto E2EE & WebRTC Voice/Video Calls
   - Phase 3: Inline Post Edit/History, 5-Reaction Picker, Nested Comments & Media Dropzones
   - Phase 4: Sumsub WebSDK/Simulator, Cloudinary/S3 + `ffmpeg`, OpenAI/Gemini AI & Provider Telemetry
   - Phase 5: Vertical Reels (+ Safety Controls), Lightbox, Infinite Scroll, `#/@` Rich Text, Emoji Picker, Live Search & Mobile Bottom Nav
   - Phase 6: Interactive Stories Viewer, Voice Posts, SSRF-Safe Link Previews, Reputation Badges, 3-Step Onboarding & Active Wellbeing Nudges
-- **Upcoming (Phases 7–10)**:
   - Phase 7: Live Outbound Delivery (`Email`, `SMS/OTP`, `Web Push`) & Security Alerts
-  - Phase 8: Automated Browser E2E, RTL & Accessibility QA (`Playwright`)
-  - Phase 9: Horizontal Scaling (`@socket.io/redis-adapter`, `coturn` TURN/STUN, CSP, backups)
-  - Phase 10: Live Monetization (`Stripe` / MENA gateway) & Installable Mobile PWA
+  - Phase 8: Automated Browser E2E, RTL & Accessibility QA (`Playwright` + `@axe-core/playwright`)
+  - User-Growth Sprint: Installable Mobile PWA, Pull-to-Refresh, Multi-Photo Cropped Carousels, Native Share, Verified Invite Links (`/join/:username`) & OpenGraph Share Cards (`/share/*`)
+  - Phase 9: Horizontal Scaling (`@socket.io/redis-adapter`, Redis distributed rate limiting, `/health/live` & `/health/ready` probes), RFC 5766 Coturn WebRTC TURN/STUN, hardened Nginx, `docker-compose.prod.yml` & backup/restore scripts
+- **Upcoming (Phase 10)**:
+  - Phase 10: Live Monetization (`Stripe` / MENA gateway) & Creator Payouts
 
 ---
 
@@ -126,4 +127,5 @@ npm run test:e2e      # Playwright Chromium E2E, desktop/mobile iPhone SE RTL & 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Design System](docs/DESIGN_SYSTEM.md)
 - [Third-Party Integrations](docs/INTEGRATIONS.md)
+- [Production Deployment & Scaling](docs/DEPLOYMENT.md)
 - [Privacy Impact Assessment (GDPR & PDPL)](docs/PRIVACY_IMPACT_ASSESSMENT.md)

@@ -77,8 +77,16 @@ export function initSockets(io) {
     });
 
     socket.on('disconnect', async () => {
-      await User.findByIdAndUpdate(userId, { isOnline: false, lastSeenAt: new Date() }).catch(() => {});
-      io.emit('presence:update', { userId, isOnline: false });
+      try {
+        const remaining = await io.in(`user:${userId}`).fetchSockets();
+        if (remaining.length === 0) {
+          await User.findByIdAndUpdate(userId, { isOnline: false, lastSeenAt: new Date() }).catch(() => {});
+          io.emit('presence:update', { userId, isOnline: false });
+        }
+      } catch {
+        await User.findByIdAndUpdate(userId, { isOnline: false, lastSeenAt: new Date() }).catch(() => {});
+        io.emit('presence:update', { userId, isOnline: false });
+      }
       logger.debug({ userId }, 'Socket disconnected');
     });
   });
