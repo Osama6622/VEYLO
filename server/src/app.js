@@ -31,6 +31,7 @@ import commerceRoutes from './modules/commerce/commerce.routes.js';
 import wellbeingRoutes from './modules/wellbeing/wellbeing.routes.js';
 import privacyRoutes from './modules/privacy/privacy.routes.js';
 import adminRoutes from './modules/admin/admin.routes.js';
+import shareRoutes from './modules/share/share.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -81,6 +82,7 @@ export function createApp() {
   });
 
   app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
+  app.use('/share', shareRoutes);
 
   // Health & Platform Metadata
   app.get('/health', (_req, res) => {

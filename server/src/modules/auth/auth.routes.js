@@ -7,7 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { cache } from '../../config/redis.js';
-import { User, UserSettings, Session, Subscription } from '../../models/index.js';
+import { User, UserSettings, Session, Subscription, Follow, Notification } from '../../models/index.js';
 import { authenticate } from '../../middleware/auth.middleware.js';
 import { asyncHandler, ApiError } from '../../middleware/error.middleware.js';
 import { validate } from '../../middleware/validate.middleware.js';
@@ -27,6 +27,7 @@ const registerSchema = z.object({
   countryCode: z.string().min(2).max(3).default('US'),
   password: z.string().min(8).max(128),
   accountType: z.enum(['personal', 'creator', 'business', 'organization']).optional().default('personal'),
+  inviteCode: z.string().max(40).optional().default(''),
   privacyConsentAccepted: z.boolean().refine((v) => v === true, 'You must accept privacy & verification notices'),
 });
 
@@ -88,6 +89,7 @@ function serializeUser(user) {
     website: user.website,
     interests: user.interests,
     isPrivate: user.isPrivate,
+    invitesCount: user.invitesCount || 0,
     stats: user.stats,
     reputation: user.reputation,
     twoFactorEnabled: user.twoFactorEnabled,
@@ -100,7 +102,7 @@ router.post(
   '/register',
   validate(registerSchema),
   asyncHandler(async (req, res) => {
-    const { fullName, username, email, phoneNumber, countryCode, password, accountType } = req.body;
+    const { fullName, username, email, phoneNumber, countryCode, password, accountType, inviteCode } = req.body;
     const normalizedEmail = email.toLowerCase();
     const normalizedUsername = username.toLowerCase();
 
@@ -109,6 +111,12 @@ router.post(
     });
     if (existing) {
       throw new ApiError(409, 'Email or username is already registered', 'USER_EXISTS');
+    }
+
+    const cleanedInvite = typeof inviteCode === 'string' ? inviteCode.trim().toLowerCase() : '';
+    let inviter = null;
+    if (cleanedInvite && cleanedInvite !== normalizedUsername) {
+      inviter = await User.findOne({ username: cleanedInvite, status: 'active' });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
@@ -122,12 +130,47 @@ router.post(
       accountType,
       role: 'unverified',
       verificationStatus: 'not_started',
+      invitedBy: inviter ? inviter._id : null,
       privacyConsentAcceptedAt: new Date(),
       privacyConsentVersion: '2026-01',
     });
 
     await UserSettings.create({ user: user._id });
     await Subscription.create({ user: user._id, tier: 'free', status: 'active' });
+
+    if (inviter) {
+      await User.updateOne({ _id: inviter._id }, { $inc: { invitesCount: 1 } });
+      if (!inviter.isPrivate) {
+        const followExists = await Follow.findOne({ follower: user._id, following: inviter._id });
+        if (!followExists) {
+          await Follow.create({ follower: user._id, following: inviter._id, status: 'active' });
+          await Promise.all([
+            User.updateOne({ _id: inviter._id }, { $inc: { 'stats.followersCount': 1 } }),
+            User.updateOne({ _id: user._id }, { $inc: { 'stats.followingCount': 1 } }),
+          ]);
+        }
+      }
+      const inviteNotif = await Notification.create({
+        recipient: inviter._id,
+        actor: user._id,
+        type: 'follow',
+        title: `${user.fullName} joined VEYLO using your invite link`,
+        body: `@${user.username} accepted your circle invitation.`,
+        link: `/profile/${user.username}`,
+      });
+      const io = req.app.get('io');
+      if (io) {
+        io.to(`user:${inviter._id}`).emit('notification:new', {
+          ...inviteNotif.toObject(),
+          actor: {
+            _id: user._id,
+            fullName: user.fullName,
+            username: user.username,
+            avatarUrl: user.avatarUrl,
+          },
+        });
+      }
+    }
 
     const familyId = uuidv4();
     const refreshToken = issueRefreshToken(user, familyId);

@@ -30,6 +30,15 @@
               <button class="btn btn-sm veylo-btn-ghost" @click="startMessage">{{ t('profile.message') }}</button>
               <button class="btn btn-sm veylo-btn-ghost text-danger" @click="blockUser">{{ t('common.block') }}</button>
             </template>
+            <button
+              type="button"
+              class="btn btn-sm veylo-btn-ghost d-inline-flex align-items-center gap-1"
+              :aria-label="t('share.shareProfile')"
+              :title="t('share.shareProfile')"
+              @click="shareProfile"
+            >
+              <i class="bi bi-share"></i>
+            </button>
           </div>
         </div>
 
@@ -51,6 +60,9 @@
             </router-link>
             <span v-if="profile.reputation?.enabled">
               <strong>{{ profile.reputation?.score || 0 }}</strong> <span class="veylo-text-muted">{{ t('profile.reputation') }}</span>
+            </span>
+            <span v-if="(profile.invitesCount || 0) > 0">
+              <strong>{{ profile.invitesCount }}</strong> <span class="veylo-text-muted">{{ t('invite.invitedCount', { count: profile.invitesCount }) }}</span>
             </span>
           </div>
 
@@ -109,11 +121,13 @@ import PostCard from '@/components/posts/PostCard.vue';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
 import ReputationBadge from '@/components/common/ReputationBadge.vue';
 import { useI18n } from '@/composables/useI18n';
+import { useShare } from '@/composables/useShare';
 
 const route = useRoute();
 const router = useRouter();
 const store = useStore();
 const { t } = useI18n();
+const { shareItem } = useShare();
 
 const profile = ref(null);
 const restricted = ref(false);
@@ -169,6 +183,16 @@ async function blockUser() {
   await api.post(`/users/${profile.value._id}/block`);
   store.dispatch('ui/notify', { message: t('profile.blockToggledToast'), variant: 'warning' });
   router.push('/feed');
+}
+
+function shareProfile() {
+  if (!profile.value?.username) return;
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  shareItem({
+    title: `${profile.value.fullName} (@${profile.value.username}) on VEYLO`,
+    text: profile.value.bio || t('tagline'),
+    url: `${origin}/share/profile/${profile.value.username}`,
+  });
 }
 
 watch(() => [route.params.username, route.meta.listMode], loadProfile);

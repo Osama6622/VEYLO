@@ -84,17 +84,82 @@
           </button>
         </div>
 
-        <!-- Optional Image URL / Drag & Drop Upload -->
+        <!-- Optional Multi-Photo Carousel / Video Upload -->
         <div v-if="showMedia" class="mb-2 d-flex flex-column gap-2">
+          <!-- Attached Media Thumbnail Strip -->
+          <div v-if="mediaFiles.length > 0" class="d-flex flex-column gap-1">
+            <div class="d-flex align-items-center justify-content-between small veylo-text-muted px-1">
+              <span>{{ t('composer.photosCount', { count: mediaFiles.length, max: MAX_CAROUSEL_ITEMS }) }}</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <div
+                v-for="(item, idx) in mediaFiles"
+                :key="item.id"
+                class="position-relative border rounded-3 p-1 d-flex flex-column align-items-center"
+                style="width: 88px; background: var(--veylo-surface-2); border-color: var(--veylo-border) !important"
+              >
+                <img
+                  v-if="item.isImage && item.previewUrl"
+                  :src="item.previewUrl"
+                  class="rounded-2 w-100"
+                  style="height: 68px; object-fit: cover"
+                  :alt="item.file.name"
+                />
+                <div
+                  v-else
+                  class="rounded-2 w-100 d-flex align-items-center justify-content-center bg-dark text-white"
+                  style="height: 68px"
+                >
+                  <i class="bi bi-camera-video-fill fs-5"></i>
+                </div>
+                <span class="position-absolute top-0 start-0 m-1 badge rounded-pill bg-dark bg-opacity-75" style="font-size: 0.62rem">
+                  {{ idx + 1 }}
+                </span>
+                <button
+                  type="button"
+                  class="btn btn-danger btn-sm p-0 rounded-circle position-absolute top-0 end-0 m-1 d-flex align-items-center justify-content-center"
+                  style="width: 18px; height: 18px; font-size: 0.65rem"
+                  :aria-label="t('dropzone.removeFile')"
+                  @click="removeMediaAt(idx)"
+                >
+                  <i class="bi bi-x"></i>
+                </button>
+                <div v-if="mediaFiles.length > 1" class="d-flex gap-1 mt-1">
+                  <button
+                    type="button"
+                    class="btn btn-sm veylo-btn-ghost p-0 px-1"
+                    :disabled="idx === 0"
+                    :aria-label="t('composer.movePrev')"
+                    @click="moveMedia(idx, -1)"
+                  >
+                    <i class="bi bi-arrow-left-short"></i>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm veylo-btn-ghost p-0 px-1"
+                    :disabled="idx === mediaFiles.length - 1"
+                    :aria-label="t('composer.moveNext')"
+                    @click="moveMedia(idx, 1)"
+                  >
+                    <i class="bi bi-arrow-right-short"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <MediaDropzone
+            v-if="canAddMoreMedia"
             v-model="selectedFile"
             accept="image/*,video/*"
             compact
             enable-crop
             allow-ratio-switch
+            :label="mediaFiles.length > 0 ? t('composer.addMorePhotos') : ''"
             :aspect-ratio="4 / 5"
             :max-output-width="1440"
             :min-recommended-width="480"
+            @select="onMediaPicked"
           />
           <input v-model="mediaUrl" class="form-control form-control-sm" :placeholder="t('composer.mediaUrlPlaceholder')" />
         </div>
@@ -256,6 +321,13 @@ const pollOptions = ref(['', '']);
 const showMedia = ref(false);
 const mediaUrl = ref('');
 const selectedFile = ref(null);
+const MAX_CAROUSEL_ITEMS = 6;
+const mediaFiles = ref([]);
+let mediaSeq = 0;
+const canAddMoreMedia = computed(() => {
+  if (mediaFiles.value.some((m) => !m.isImage)) return false;
+  return mediaFiles.value.length < MAX_CAROUSEL_ITEMS;
+});
 const submitting = ref(false);
 const draftRestored = ref(false);
 
@@ -478,9 +550,63 @@ onMounted(async () => {
   }
 });
 
+function onMediaPicked(file) {
+  if (!file) return;
+  const isImage = Boolean(file.type?.startsWith('image/'));
+  if (!isImage) {
+    clearMediaFiles();
+    mediaFiles.value = [{
+      id: ++mediaSeq,
+      file,
+      isImage: false,
+      previewUrl: typeof URL?.createObjectURL === 'function' ? URL.createObjectURL(file) : '',
+    }];
+    selectedFile.value = null;
+    return;
+  }
+  if (mediaFiles.value.length >= MAX_CAROUSEL_ITEMS) {
+    selectedFile.value = null;
+    return;
+  }
+  mediaFiles.value.push({
+    id: ++mediaSeq,
+    file,
+    isImage: true,
+    previewUrl: typeof URL?.createObjectURL === 'function' ? URL.createObjectURL(file) : '',
+  });
+  selectedFile.value = null;
+}
+
+function removeMediaAt(idx) {
+  const [removed] = mediaFiles.value.splice(idx, 1);
+  if (removed?.previewUrl && typeof URL?.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(removed.previewUrl);
+  }
+}
+
+function moveMedia(idx, delta) {
+  const target = idx + delta;
+  if (target < 0 || target >= mediaFiles.value.length) return;
+  const copy = [...mediaFiles.value];
+  const [item] = copy.splice(idx, 1);
+  copy.splice(target, 0, item);
+  mediaFiles.value = copy;
+}
+
+function clearMediaFiles() {
+  for (const item of mediaFiles.value) {
+    if (item.previewUrl && typeof URL?.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+  }
+  mediaFiles.value = [];
+  selectedFile.value = null;
+}
+
 onUnmounted(() => {
   clearTimeout(suggestTimer);
   if (voiceAudioUrl.value) URL.revokeObjectURL(voiceAudioUrl.value);
+  clearMediaFiles();
 });
 
 async function submitPost() {
@@ -488,6 +614,7 @@ async function submitPost() {
     !content.value.trim() &&
     !pollQuestion.value.trim() &&
     !mediaUrl.value.trim() &&
+    mediaFiles.value.length === 0 &&
     !selectedFile.value &&
     !voiceFile.value &&
     !linkPreview.value
@@ -497,17 +624,32 @@ async function submitPost() {
   submitting.value = true;
   try {
     let payload;
-    const uploadFile = voiceFile.value || selectedFile.value;
-    if (uploadFile) {
+    if (voiceFile.value) {
       payload = new FormData();
       payload.append('content', content.value);
-      payload.append('type', voiceFile.value ? 'voice' : postType.value);
+      payload.append('type', 'voice');
       payload.append('visibility', visibility.value);
       if (articleTitle.value) payload.append('articleTitle', articleTitle.value);
       if (visibility.value === 'circle' && circleId.value) payload.append('circleId', circleId.value);
       if (props.groupId) payload.append('groupId', props.groupId);
       if (linkPreview.value) payload.append('linkPreview', JSON.stringify(linkPreview.value));
-      payload.append('media', uploadFile);
+      payload.append('media', voiceFile.value);
+    } else if (mediaFiles.value.length > 0 || selectedFile.value) {
+      const filesToUpload =
+        mediaFiles.value.length > 0
+          ? mediaFiles.value.map((m) => m.file)
+          : [selectedFile.value];
+      payload = new FormData();
+      payload.append('content', content.value);
+      payload.append('type', filesToUpload.length > 1 ? 'carousel' : postType.value);
+      payload.append('visibility', visibility.value);
+      if (articleTitle.value) payload.append('articleTitle', articleTitle.value);
+      if (visibility.value === 'circle' && circleId.value) payload.append('circleId', circleId.value);
+      if (props.groupId) payload.append('groupId', props.groupId);
+      if (linkPreview.value) payload.append('linkPreview', JSON.stringify(linkPreview.value));
+      for (const f of filesToUpload) {
+        payload.append('media', f);
+      }
     } else {
       payload = {
         content: content.value,
@@ -532,7 +674,7 @@ async function submitPost() {
     showLinkInput.value = false;
     showMedia.value = false;
     mediaUrl.value = '';
-    selectedFile.value = null;
+    clearMediaFiles();
     closeSuggestions();
     store.dispatch('ui/notify', { message: t('composer.publishedToast'), variant: 'success' });
     emit('created', created);

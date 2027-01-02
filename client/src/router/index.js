@@ -11,6 +11,7 @@ const routes = [
   { path: '/terms', name: 'terms', meta: { docKey: 'terms' }, component: () => import('@/views/public/StaticInfoView.vue') },
   { path: '/login', name: 'login', component: () => import('@/views/auth/LoginView.vue') },
   { path: '/register', name: 'register', component: () => import('@/views/auth/RegisterView.vue') },
+  { path: '/join/:username', name: 'join-invite', component: () => import('@/views/auth/RegisterView.vue') },
   { path: '/verify-identity', name: 'verify-identity', meta: { requiresAuth: true }, component: () => import('@/views/auth/IdentityVerificationView.vue') },
   { path: '/forgot-password', name: 'forgot-password', component: () => import('@/views/auth/ForgotPasswordView.vue') },
   { path: '/reset-password', name: 'reset-password', component: () => import('@/views/auth/ResetPasswordView.vue') },

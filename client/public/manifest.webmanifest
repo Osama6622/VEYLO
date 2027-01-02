@@ -1,0 +1,22 @@
+{
+  "name": "VEYLO — Connect. Share. Belong.",
+  "short_name": "VEYLO",
+  "description": "The trusted global social network powered by VEYLO Human ID.",
+  "start_url": "/feed",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b0e14",
+  "theme_color": "#4f46e5",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["social", "communication", "lifestyle"],
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

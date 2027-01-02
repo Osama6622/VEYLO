@@ -271,9 +271,11 @@ import RichText from '@/components/common/RichText.vue';
 import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
 import { insertTextAtCursor } from '@/helpers/emoji';
 import { useI18n } from '@/composables/useI18n';
+import { useShare } from '@/composables/useShare';
 
 const store = useStore();
 const { t } = useI18n();
+const { shareItem } = useShare();
 const currentUserId = computed(() => String(store.state.auth.user?.id || ''));
 
 const reels = ref([]);
@@ -464,8 +466,11 @@ async function shareReel(r) {
   const { data } = await api.post(`/reels/${r._id}/share`);
   r.stats = { ...(r.stats || {}), sharesCount: data.data.sharesCount ?? (r.stats?.sharesCount || 0) + 1 };
   const url = `${window.location.origin}/reels?id=${r._id}`;
-  navigator.clipboard?.writeText(url).catch(() => {});
-  store.dispatch('ui/notify', { message: t('reels.sharedToast'), variant: 'success' });
+  await shareItem({
+    title: `@${r.author?.username || 'VEYLO'} Reel on VEYLO`,
+    text: (r.caption || '').slice(0, 140),
+    url,
+  });
 }
 
 async function reportReel(r) {

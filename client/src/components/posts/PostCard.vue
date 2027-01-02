@@ -109,12 +109,68 @@
       </span>
     </div>
 
-    <!-- Media Gallery -->
+    <!-- Media Gallery / Swipeable Carousel -->
     <div v-if="post.media && post.media.length" class="mb-2">
-      <div class="row g-2">
-        <div v-for="m in post.media" :key="m._id" :class="post.media.length === 1 ? 'col-12' : 'col-6'">
+      <!-- Multi-Image Swipeable Carousel -->
+      <div
+        v-if="imageMedia.length >= 2"
+        class="veylo-carousel position-relative rounded-3 overflow-hidden mb-2"
+        @touchstart.passive="onCarouselTouchStart"
+        @touchend.passive="onCarouselTouchEnd"
+      >
+        <div class="veylo-post-media-frame">
+          <img
+            :src="imageMedia[activeSlide].url"
+            class="veylo-post-media-img"
+            loading="lazy"
+            :alt="t('post.attachmentAlt')"
+            :title="t('post.openLightbox')"
+            @click="openLightbox(imageMedia[activeSlide].url)"
+          />
+        </div>
+
+        <span class="veylo-carousel-counter badge rounded-pill bg-dark bg-opacity-75 text-white">
+          {{ activeSlide + 1 }} / {{ imageMedia.length }}
+        </span>
+
+        <button
+          type="button"
+          class="veylo-carousel-btn veylo-carousel-prev btn btn-sm btn-dark bg-opacity-75 text-white rounded-circle"
+          :aria-label="t('post.prevSlide')"
+          :disabled="activeSlide === 0"
+          @click.stop="prevSlide"
+        >
+          <i :class="lang === 'ar' ? 'bi bi-chevron-right' : 'bi bi-chevron-left'"></i>
+        </button>
+
+        <button
+          type="button"
+          class="veylo-carousel-btn veylo-carousel-next btn btn-sm btn-dark bg-opacity-75 text-white rounded-circle"
+          :aria-label="t('post.nextSlide')"
+          :disabled="activeSlide === imageMedia.length - 1"
+          @click.stop="nextSlide"
+        >
+          <i :class="lang === 'ar' ? 'bi bi-chevron-left' : 'bi bi-chevron-right'"></i>
+        </button>
+
+        <div class="veylo-carousel-dots d-flex align-items-center justify-content-center gap-1">
+          <button
+            v-for="(m, idx) in imageMedia"
+            :key="m._id || idx"
+            type="button"
+            class="veylo-carousel-dot border-0 p-0 rounded-circle"
+            :class="{ active: activeSlide === idx }"
+            :aria-label="t('post.goToSlide', { n: idx + 1 })"
+            @click.stop="activeSlide = idx"
+          ></button>
+        </div>
+      </div>
+
+      <!-- Single Image / Video / Audio Attachments -->
+      <div class="row g-2" v-if="nonCarouselMedia.length">
+        <div v-for="m in nonCarouselMedia" :key="m._id" class="col-12">
           <div
-            v-if="m.kind === 'image' && post.media.length === 1"
+            v-if="m.kind === 'image'"
             class="veylo-post-media-frame"
           >
             <img
@@ -126,16 +182,6 @@
               @click="openLightbox(m.url)"
             />
           </div>
-          <img
-            v-else-if="m.kind === 'image'"
-            :src="m.url"
-            class="rounded-3 w-100"
-            style="aspect-ratio: 1 / 1; object-fit: cover; cursor: zoom-in"
-            loading="lazy"
-            :alt="t('post.attachmentAlt')"
-            :title="t('post.openLightbox')"
-            @click="openLightbox(m.url)"
-          />
           <video v-else-if="m.kind === 'video'" :src="m.url" controls class="w-100 rounded-3" style="max-height: 420px"></video>
           <div
             v-else-if="m.kind === 'audio'"
@@ -279,8 +325,19 @@
           :class="{ 'text-primary border-primary': bookmarked }"
           @click="toggleBookmark"
           :title="t('post.bookmark')"
+          :aria-label="t('post.bookmark')"
         >
           <i :class="bookmarked ? 'bi bi-bookmark-fill' : 'bi bi-bookmark'"></i>
+        </button>
+
+        <button
+          type="button"
+          class="btn btn-sm veylo-btn-ghost"
+          :title="t('share.sharePost')"
+          :aria-label="t('share.sharePost')"
+          @click="sharePost"
+        >
+          <i class="bi bi-share"></i>
         </button>
       </div>
 
@@ -599,6 +656,7 @@ import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
 import { insertTextAtCursor } from '@/helpers/emoji';
 import { REACTION_TYPES } from '@/constants';
 import { useI18n } from '@/composables/useI18n';
+import { useShare } from '@/composables/useShare';
 
 const props = defineProps({
   post: { type: Object, required: true },
@@ -610,6 +668,7 @@ const store = useStore();
 const route = useRoute();
 const router = useRouter();
 const { lang, locale, t } = useI18n();
+const { shareItem } = useShare();
 
 const hideCounters = computed(() => store.getters['auth/hideEngagementCounters']);
 const currentUserId = computed(() => String(store.state.auth.user?.id || ''));
@@ -672,11 +731,54 @@ const isDeletedLocal = ref(false);
 
 const lightboxOpen = ref(false);
 const lightboxIndex = ref(0);
-const lightboxImages = computed(() =>
-  (props.post.media || [])
-    .filter((m) => m.kind === 'image' && m.url)
-    .map((m) => ({ url: m.url, alt: t('post.attachmentAlt') }))
+const activeSlide = ref(0);
+let carouselTouchX = 0;
+
+const imageMedia = computed(() =>
+  (props.post.media || []).filter((m) => m.kind === 'image' && m.url)
 );
+const nonCarouselMedia = computed(() => {
+  if (imageMedia.value.length >= 2) {
+    return (props.post.media || []).filter((m) => m.kind !== 'image');
+  }
+  return props.post.media || [];
+});
+const lightboxImages = computed(() =>
+  imageMedia.value.map((m) => ({ url: m.url, alt: t('post.attachmentAlt') }))
+);
+
+function prevSlide() {
+  if (activeSlide.value > 0) activeSlide.value -= 1;
+}
+
+function nextSlide() {
+  if (activeSlide.value < imageMedia.value.length - 1) activeSlide.value += 1;
+}
+
+function onCarouselTouchStart(e) {
+  carouselTouchX = e.changedTouches?.[0]?.clientX || 0;
+}
+
+function onCarouselTouchEnd(e) {
+  const endX = e.changedTouches?.[0]?.clientX || 0;
+  const delta = endX - carouselTouchX;
+  if (Math.abs(delta) < 40) return;
+  const isRtl = lang.value === 'ar';
+  if (delta < 0) {
+    isRtl ? prevSlide() : nextSlide();
+  } else {
+    isRtl ? nextSlide() : prevSlide();
+  }
+}
+
+function sharePost() {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  shareItem({
+    title: `${props.post.author?.fullName || 'VEYLO'} on VEYLO`,
+    text: (localContent.value || '').slice(0, 140),
+    url: `${origin}/share/post/${props.post._id}`,
+  });
+}
 
 function openLightbox(url) {
   const idx = lightboxImages.value.findIndex((img) => img.url === url);
@@ -1029,5 +1131,53 @@ onUnmounted(() => {
   object-fit: contain;
   display: block;
   cursor: zoom-in;
+}
+.veylo-carousel-counter {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  font-size: 0.72rem;
+  z-index: 2;
+}
+.veylo-carousel-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  border: 0;
+}
+.veylo-carousel-btn:disabled {
+  opacity: 0.35;
+}
+.veylo-carousel-prev {
+  inset-inline-start: 10px;
+}
+.veylo-carousel-next {
+  inset-inline-end: 10px;
+}
+.veylo-carousel-dots {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  background: rgba(15, 23, 42, 0.45);
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+.veylo-carousel-dot {
+  width: 7px;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+}
+.veylo-carousel-dot.active {
+  background: #ffffff;
+  transform: scale(1.25);
 }
 </style>

@@ -1,7 +1,29 @@
 <template>
   <AppShell>
-    <div class="row g-4">
+    <div
+      class="row g-4"
+      @touchstart.passive="onFeedTouchStart"
+      @touchmove.passive="onFeedTouchMove"
+      @touchend.passive="onFeedTouchEnd"
+    >
       <div class="col-xl-8">
+        <!-- Mobile Pull-to-Refresh Indicator -->
+        <div
+          v-if="pullDistance > 16 || refreshingFeed"
+          class="text-center small veylo-text-muted py-2 mb-2 rounded-3"
+          style="background: var(--veylo-surface-2)"
+        >
+          <span v-if="refreshingFeed">
+            <span class="spinner-border spinner-border-sm me-2 text-primary"></span>{{ t('feed.refreshing') }}
+          </span>
+          <span v-else-if="pullDistance >= 64">
+            <i class="bi bi-arrow-clockwise text-primary me-1"></i>{{ t('feed.releaseToRefresh') }}
+          </span>
+          <span v-else>
+            <i class="bi bi-arrow-down me-1"></i>{{ t('feed.pullToRefresh') }}
+          </span>
+        </div>
+
         <!-- Stories Strip -->
         <StoryBar />
 
@@ -168,6 +190,9 @@
           </div>
         </div>
 
+        <!-- Invite Your Circle (Growth Loop) -->
+        <InviteFriendsCard />
+
         <div class="veylo-card p-3">
           <h6 class="fw-bold mb-2"><i class="bi bi-heart-pulse text-primary me-1"></i> {{ t('feed.wellbeingCardTitle') }}</h6>
           <p class="small veylo-text-muted mb-2">{{ t('feed.wellbeingCardDesc') }}</p>
@@ -193,6 +218,7 @@ import StoryBar from '@/components/stories/StoryBar.vue';
 import PostComposer from '@/components/posts/PostComposer.vue';
 import PostCard from '@/components/posts/PostCard.vue';
 import OnboardingModal from '@/components/onboarding/OnboardingModal.vue';
+import InviteFriendsCard from '@/components/common/InviteFriendsCard.vue';
 import { FEED_MODES } from '@/constants';
 import { useI18n } from '@/composables/useI18n';
 
@@ -209,6 +235,44 @@ const disableInfiniteScroll = computed(() => store.getters['auth/disableInfinite
 
 const showRules = ref(false);
 const showOnboarding = ref(false);
+const pullDistance = ref(0);
+const refreshingFeed = ref(false);
+let pullStartY = 0;
+let pullTracking = false;
+
+function onFeedTouchStart(e) {
+  if (typeof window === 'undefined' || window.scrollY > 2 || refreshingFeed.value) {
+    pullTracking = false;
+    return;
+  }
+  pullStartY = e.touches?.[0]?.clientY || 0;
+  pullTracking = true;
+}
+
+function onFeedTouchMove(e) {
+  if (!pullTracking || refreshingFeed.value) return;
+  const currentY = e.touches?.[0]?.clientY || 0;
+  const delta = currentY - pullStartY;
+  if (delta > 0 && window.scrollY <= 2) {
+    pullDistance.value = Math.min(110, delta);
+  } else {
+    pullDistance.value = 0;
+  }
+}
+
+async function onFeedTouchEnd() {
+  if (!pullTracking) return;
+  pullTracking = false;
+  if (pullDistance.value >= 64) {
+    refreshingFeed.value = true;
+    try {
+      await store.dispatch('feed/loadFeed', { type: feedType.value, append: false });
+    } finally {
+      refreshingFeed.value = false;
+    }
+  }
+  pullDistance.value = 0;
+}
 const suggested = ref([]);
 const trendingTags = ref([]);
 const activeRooms = ref([]);

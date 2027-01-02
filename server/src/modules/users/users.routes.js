@@ -155,6 +155,32 @@ router.get(
   })
 );
 
+// GET /api/v1/users/invite/:username — Public safe inviter metadata for /join/:username
+router.get(
+  '/invite/:username',
+  asyncHandler(async (req, res) => {
+    const username = String(req.params.username || '').trim().toLowerCase();
+    const inviter = await User.findOne({ username, status: 'active' }).select(
+      'fullName username avatarUrl bio isVerifiedHuman invitesCount accountType isPrivate'
+    );
+    if (!inviter) {
+      throw new ApiError(404, 'Invite link not found', 'INVITE_NOT_FOUND');
+    }
+    res.json({
+      success: true,
+      data: {
+        fullName: inviter.fullName,
+        username: inviter.username,
+        avatarUrl: inviter.avatarUrl || '',
+        bio: inviter.isPrivate ? '' : inviter.bio || '',
+        isVerifiedHuman: Boolean(inviter.isVerifiedHuman),
+        invitesCount: inviter.invitesCount || 0,
+        accountType: inviter.accountType || 'personal',
+      },
+    });
+  })
+);
+
 // GET /api/v1/users/:username — Full user profile with privacy enforcement
 router.get(
   '/:username',

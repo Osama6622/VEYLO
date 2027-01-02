@@ -3,6 +3,8 @@ import { mount, flushPromises } from '@vue/test-utils';
 import HumanIdBadge from '@/components/common/HumanIdBadge.vue';
 import MediaDropzone from '@/components/common/MediaDropzone.vue';
 import ImageCropperModal from '@/components/common/ImageCropperModal.vue';
+import InviteFriendsCard from '@/components/common/InviteFriendsCard.vue';
+import RegisterView from '@/views/auth/RegisterView.vue';
 import EmojiPickerButton from '@/components/common/EmojiPickerButton.vue';
 import ReputationBadge from '@/components/common/ReputationBadge.vue';
 import StoryViewerModal from '@/components/stories/StoryViewerModal.vue';
@@ -1136,5 +1138,110 @@ describe('VEYLO Frontend Components, Vuex & i18n Tests', () => {
     expect(wrapper.emitted('select')?.[0]?.[0]).toBe(file);
 
     wrapper.unmount();
+  });
+
+  it('renders PostCard swipeable carousel for multi-image posts and switches slides', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    const post = {
+      _id: 'p_carousel_1',
+      author: { _id: 'u1', fullName: 'Osama Noshy', username: 'osama_noshy', isVerifiedHuman: true },
+      content: 'Swipe through these!',
+      type: 'carousel',
+      visibility: 'public',
+      createdAt: new Date().toISOString(),
+      stats: { likesCount: 2, commentsCount: 0, repostsCount: 0 },
+      media: [
+        { _id: 'm1', kind: 'image', url: 'https://example.com/1.jpg' },
+        { _id: 'm2', kind: 'image', url: 'https://example.com/2.jpg' },
+        { _id: 'm3', kind: 'image', url: 'https://example.com/3.jpg' },
+      ],
+    };
+    const wrapper = mount(PostCard, {
+      props: { post },
+      global: { plugins: [store, router] },
+    });
+    expect(wrapper.text()).toContain('1 / 3');
+    await wrapper.find('.veylo-carousel-next').trigger('click');
+    expect(wrapper.text()).toContain('2 / 3');
+    await wrapper.findAll('.veylo-carousel-dot')[2].trigger('click');
+    expect(wrapper.text()).toContain('3 / 3');
+    await wrapper.find('.veylo-carousel-prev').trigger('click');
+    expect(wrapper.text()).toContain('2 / 3');
+    wrapper.unmount();
+  });
+
+  it('renders InviteFriendsCard with personal link, count, and copy action', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/SET_AUTH', {
+      user: { id: 'u_inv', fullName: 'Osama Noshy', username: 'osama_noshy', invitesCount: 4 },
+      accessToken: 'tok_inv',
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const wrapper = mount(InviteFriendsCard, { global: { plugins: [store] } });
+    expect(wrapper.text()).toContain('Invite Your Circle');
+    expect(wrapper.text()).toContain('4 invited');
+    expect(wrapper.find('input').element.value).toContain('/join/osama_noshy');
+
+    await wrapper.find('button[aria-label="Copy invite link"]').trigger('click');
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/join/osama_noshy'));
+
+    wrapper.unmount();
+    store.commit('auth/CLEAR_AUTH');
+  });
+
+  it('loads inviter banner on /join/:username and sends inviteCode on register', async () => {
+    await store.dispatch('ui/setLanguage', 'en');
+    store.commit('auth/CLEAR_AUTH');
+    const getSpy = vi.spyOn(api, 'get').mockImplementation((url) => {
+      if (url === '/users/invite/osama_noshy') {
+        return Promise.resolve({
+          data: {
+            data: {
+              fullName: 'Osama Noshy',
+              username: 'osama_noshy',
+              isVerifiedHuman: true,
+              invitesCount: 3,
+            },
+          },
+        });
+      }
+      return Promise.resolve({ data: { data: [] } });
+    });
+    const registerSpy = vi.spyOn(store, 'dispatch').mockImplementation((action) => {
+      if (action === 'auth/register') return Promise.resolve({ user: { id: 'new_u' } });
+      return Promise.resolve();
+    });
+
+    await router.push('/join/osama_noshy');
+    await router.isReady();
+    const wrapper = mount(RegisterView, { global: { plugins: [store, router] } });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Invited by Osama Noshy');
+    expect(wrapper.text()).toContain('@osama_noshy');
+
+    const inputs = wrapper.findAll('input');
+    await inputs[0].setValue('Sara Ali');
+    await inputs[1].setValue('sara_ali');
+    await inputs[2].setValue('sara@example.com');
+    await inputs[4].setValue('StrongPass123!');
+    await wrapper.find('#consentCheck').setValue(true);
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+
+    expect(registerSpy).toHaveBeenCalledWith(
+      'auth/register',
+      expect.objectContaining({ inviteCode: 'osama_noshy', username: 'sara_ali' })
+    );
+
+    wrapper.unmount();
+    getSpy.mockRestore();
+    registerSpy.mockRestore();
   });
 });

@@ -6,7 +6,7 @@ import {
   assertAccessible,
 } from './helpers.js';
 
-const PUBLIC_ROUTES = ['/', '/explore', '/login'];
+const PUBLIC_ROUTES = ['/', '/explore', '/login', '/join/osama_noshy'];
 const AUTH_ROUTES = ['/feed', '/reels', '/profile/osama_noshy', '/settings/account'];
 
 test.describe('RTL, Mobile Overflow & WCAG A/AA Accessibility', () => {

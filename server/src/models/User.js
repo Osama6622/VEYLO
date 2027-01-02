@@ -68,6 +68,8 @@ const userSchema = new mongoose.Schema(
 
     // Privacy & Social Graph counters
     isPrivate: { type: Boolean, default: false },
+    invitedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    invitesCount: { type: Number, default: 0 },
     stats: {
       followersCount: { type: Number, default: 0 },
       followingCount: { type: Number, default: 0 },

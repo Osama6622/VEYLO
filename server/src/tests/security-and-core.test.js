@@ -12,12 +12,13 @@ import { signWebhookPayload } from '../services/sumsub.service.js';
 import { mediaService } from '../services/media.service.js';
 import { translateText } from '../services/ai.service.js';
 import { deliveryService, isWithinQuietHours } from '../services/notification-delivery.service.js';
-import { User, IdentityVerification, Report, Notification, PushSubscription } from '../models/index.js';
+import { User, IdentityVerification, Report, Notification, PushSubscription, Follow } from '../models/index.js';
 
 let app;
 
 beforeAll(async () => {
   await connectDatabase();
+  await User.init();
   app = createApp();
 });
 
@@ -988,5 +989,85 @@ describe('VEYLO Core Security, Identity & Privacy Test Suite', () => {
 
     const secNotif = await Notification.findOne({ recipient: user.user.id, type: 'security' });
     expect(secNotif).toBeTruthy();
+  });
+
+  it('18. Tracks verified invite referrals with auto-follow & notifications, and guards privacy & XSS on /share OpenGraph routes', async () => {
+    const inviter = await registerUser({
+      fullName: 'Inviter User',
+      username: 'inviter_p8',
+      email: 'inviter_p8@test.local',
+    });
+
+    // Public invite lookup returns safe inviter metadata
+    const lookupRes = await request(app).get('/api/v1/users/invite/inviter_p8');
+    expect(lookupRes.status).toBe(200);
+    expect(lookupRes.body.data.username).toBe('inviter_p8');
+    expect(lookupRes.body.data.invitesCount).toBe(0);
+
+    // Register a new user via inviteCode
+    const joinRes = await request(app).post('/api/v1/auth/register').send({
+      fullName: 'Invited Friend',
+      username: 'invited_friend_p8',
+      email: 'invited_p8@test.local',
+      countryCode: 'EG',
+      password: 'Password123!',
+      inviteCode: 'inviter_p8',
+      privacyConsentAccepted: true,
+    });
+    expect(joinRes.status).toBe(201);
+
+    const updatedInviter = await User.findById(inviter.user.id);
+    expect(updatedInviter.invitesCount).toBe(1);
+
+    const autoFollow = await Follow.findOne({
+      follower: joinRes.body.data.user.id,
+      following: inviter.user.id,
+      status: 'active',
+    });
+    expect(autoFollow).toBeTruthy();
+
+    const inviteNotif = await Notification.findOne({
+      recipient: inviter.user.id,
+      actor: joinRes.body.data.user.id,
+      type: 'follow',
+    });
+    expect(inviteNotif).toBeTruthy();
+
+    // Public post OpenGraph card escapes HTML (prevents XSS)
+    const pubPostRes = await request(app)
+      .post('/api/v1/posts')
+      .set('Authorization', `Bearer ${inviter.token}`)
+      .send({
+        content: 'Public announcement <script>alert(1)</script> on VEYLO',
+        visibility: 'public',
+      });
+    expect(pubPostRes.status).toBe(201);
+
+    const sharePub = await request(app).get(`/share/post/${pubPostRes.body.data._id}`);
+    expect(sharePub.status).toBe(200);
+    expect(sharePub.headers['content-type']).toContain('text/html');
+    expect(sharePub.text).toContain('og:title');
+    expect(sharePub.text).toContain('Public announcement');
+    expect(sharePub.text).not.toContain('<script>alert(1)</script>');
+
+    // Private post OpenGraph card MUST NOT leak post content
+    const privPostRes = await request(app)
+      .post('/api/v1/posts')
+      .set('Authorization', `Bearer ${inviter.token}`)
+      .send({
+        content: 'TOP_SECRET_PRIVATE_POST_BODY',
+        visibility: 'private',
+      });
+    expect(privPostRes.status).toBe(201);
+
+    const sharePriv = await request(app).get(`/share/post/${privPostRes.body.data._id}`);
+    expect(sharePriv.status).toBe(200);
+    expect(sharePriv.text).not.toContain('TOP_SECRET_PRIVATE_POST_BODY');
+
+    // Join share card renders branded invite metadata
+    const shareJoin = await request(app).get('/share/join/inviter_p8');
+    expect(shareJoin.status).toBe(200);
+    expect(shareJoin.text).toContain('Join ');
+    expect(shareJoin.text).toContain('inviter_p8');
   });
 });

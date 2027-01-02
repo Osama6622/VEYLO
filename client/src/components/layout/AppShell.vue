@@ -332,6 +332,9 @@
     <!-- Global WebRTC Call Modal -->
     <CallModal v-if="isAuth" />
 
+    <!-- Installable Mobile PWA Banner -->
+    <InstallPwaBanner />
+
     <!-- Global Toast -->
     <div
       v-if="toast"
@@ -352,6 +355,7 @@ import { useRouter } from 'vue-router';
 import api from '@/services/api';
 import VeyloLogo from '@/components/common/VeyloLogo.vue';
 import CallModal from '@/components/messaging/CallModal.vue';
+import InstallPwaBanner from '@/components/common/InstallPwaBanner.vue';
 import { useI18n } from '@/composables/useI18n';
 import { useWellbeingTracker } from '@/composables/useWellbeingTracker';
 
